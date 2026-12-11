@@ -187,7 +187,11 @@ diretamente (veja a ADR 0001, "Quando usar").
   segredos fora do repositório.
 - Sirva por HTTPS; restrinja o CORS em `src/config/cors.rs` aos seus frontends.
 - Revise as permissões dos casos de uso para o seu domínio; o `/docs` está aberto a todo usuário logado.
-- `laravel reverb:start` é servidor de desenvolvimento; planeje um servidor WebSocket de produção.
+- `laravel reverb:start` é servidor de desenvolvimento (um processo, estado em memória, sem escalar):
+  não o rode em produção. Aponte as variáveis `REVERB_*` para um serviço WebSocket que fale o
+  protocolo Pusher, como o Reverb gerenciado da Laravel Cloud, ou defina `BROADCAST_CONNECTION=log`
+  para desligar as atualizações em tempo real. Quem publica os broadcasts é o worker da fila, então
+  ele precisa dessas variáveis.
 - Os tokens de API não expiram neste exemplo; adicione validade ou use um provedor de identidade (OIDC).
 - A entrega do outbox é "pelo menos uma vez": rode todo consumidor novo dentro de `inbox::once` e
   crie alerta para mensagens postas de lado (`outbox_messages.failed_at IS NOT NULL`); o

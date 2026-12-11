@@ -6,6 +6,8 @@
 #   schedule:work     the scheduler (outbox:relay every minute, outbox:prune daily)
 #   migrate --force   the migrations, once per deploy before the new version serves
 # Configure it with environment variables (see .env.example); the image holds no secrets.
+# WebSockets are not one of these processes: point REVERB_* at a service that speaks the Pusher
+# protocol (`reverb:start` is a development server).
 
 FROM node:24-bookworm-slim AS assets
 WORKDIR /app

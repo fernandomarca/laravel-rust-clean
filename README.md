@@ -186,7 +186,10 @@ ADR 0001, "When to use it").
 - Replace every development credential (`compose.yaml`, seeded users) and keep secrets out of the repository.
 - Serve over HTTPS; restrict CORS in `src/config/cors.rs` to your frontends.
 - Review the permissions in the use cases for your domain; `/docs` is open to every signed-in user.
-- `laravel reverb:start` is a development server; plan a production WebSocket server.
+- `laravel reverb:start` is a development server (one process, state in memory, no scaling): don't
+  run it in production. Point the `REVERB_*` variables at a WebSocket service that speaks the Pusher
+  protocol instead, such as managed Reverb on Laravel Cloud, or set `BROADCAST_CONNECTION=log` to
+  turn realtime updates off. The queue worker publishes the broadcasts, so it needs those variables.
 - API tokens never expire in this example; add expiry or use an identity provider (OIDC).
 - Outbox delivery is at least once: run every new consumer inside `inbox::once`, and alert on
   set-aside messages (`outbox_messages.failed_at IS NOT NULL`); `outbox:retry` sends them again.
