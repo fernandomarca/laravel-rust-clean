@@ -1,0 +1,199 @@
+# laravel-rust-clean
+
+A [Laravel for Rust](https://laravel.com/rust/docs) boilerplate with a **Clean Architecture and DDD
+core**: business rules live in framework-free crates organized by bounded context, and Laravel is
+an implementation detail.
+
+🇧🇷 [Leia em português](README.pt-BR.md)
+
+> This is a community project. It is not affiliated with or endorsed by Laravel.
+
+## Why
+
+Laravel for Rust is productive: routing, Inertia, ORM, queues and broadcasting out of the box.
+Its default style, though, puts business rules in handlers and models, so they can only be tested
+with a database and they move with every framework change.
+
+This boilerplate keeps everything Laravel offers at the edges and moves the rules into a core that
+the compiler, and the test suite, keep independent from the framework:
+
+```mermaid
+flowchart LR
+    app["src/ (app)<br/>routes · handlers · Inertia · OpenAPI"] --> infra["core/infrastructure<br/>adapters · outbox"]
+    app --> application
+    infra --> application["core/application<br/>use cases · ports · Actor"]
+    application --> domain["core/domain<br/>aggregates · value objects · rules"]
+```
+
+| Crate | Holds | Depends on the framework? |
+| --- | --- | --- |
+| `core/domain` | Aggregates, value objects, domain events and rules, one module per bounded context | **No**, not even transitively (tested) |
+| `core/application` | Use cases (`Command` → `Output`), ports, `Actor`, in-memory fakes and port contracts | **No**, not even transitively (tested) |
+| `core/infrastructure` | Adapters implementing the ports: models, repositories, queries, unit of work, clock, id generator, transactional outbox | Yes |
+| `src/` (`app`) | Routes, thin handlers, Inertia pages, composition root, HTTP error translation, OpenAPI | Yes |
+
+Read more: [ADR 0001](docs/adr/0001-clean-architecture-core.md) (layers and their cost),
+[ADR 0002](docs/adr/0002-ddd-tactical-patterns.md) (DDD patterns),
+[ADR 0003](docs/adr/0003-integration-between-contexts.md) (integration between contexts),
+[context map](docs/context-map.md) and [glossary](docs/glossary.md).
+
+## Architecture
+
+The system design (in Portuguese) covers the runtime processes, the crates and their dependency rule,
+the write path through the transactional outbox, and a reference AWS deployment (a suggestion, not
+part of this repository):
+
+<a href="docs/system-design.svg">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/system-design-dark.svg">
+    <img alt="System design" src="docs/system-design.svg">
+  </picture>
+</a>
+
+The source is [`docs/system-design.excalidraw`](docs/system-design.excalidraw): open it at
+[excalidraw.com](https://excalidraw.com) or with the VS Code extension. After editing it, export it
+again as SVG to `docs/system-design.svg` (light) and `docs/system-design-dark.svg` (dark).
+
+## What's included
+
+Two bounded contexts show each pattern and each framework feature inside the architecture:
+
+| | Where |
+| --- | --- |
+| **`sales` context**: the `Order` aggregate with `OrderLine`s, `Money` in minor units, `Draft → Placed \| Cancelled` | [`core/domain/src/sales/`](core/domain/src/sales) |
+| **`identity` context**: `User` with roles; only admins register or remove users, nobody removes themselves | [`core/domain/src/identity/`](core/domain/src/identity) |
+| Identities chosen before storage (UUIDv7 via the `IdGenerator` port) | [`core/application/src/ports.rs`](core/application/src/ports.rs) |
+| Optimistic concurrency: `version` on aggregates, `expected_version` in commands, `409` on stale writes | [`core/application/src/sales/`](core/application/src/sales) |
+| Authorization in use cases through an `Actor` | [`core/application/src/actor.rs`](core/application/src/actor.rs) |
+| Stable error codes (`sales.order_not_draft`, `conflict.stale_version`, …) in every JSON error | [`core/domain/src/shared/mod.rs`](core/domain/src/shared/mod.rs), [`src/http/errors.rs`](src/http/errors.rs) |
+| Transactional outbox: versioned integration events stored with the change, delivered after commit (one savepoint each), set aside after 10 failures (`outbox:retry`), pruned daily (`outbox:prune`) | [`core/infrastructure/src/outbox/`](core/infrastructure/src/outbox), [`docs/context-map.md`](docs/context-map.md#published-events) |
+| Integration between contexts: when identity removes a user, sales cancels their drafts, through an anticorruption layer and an idempotent consumer (inbox) | [`core/infrastructure/src/sales/consumers.rs`](core/infrastructure/src/sales/consumers.rs), [`core/infrastructure/src/inbox/`](core/infrastructure/src/inbox) |
+| Prices from the sales price list (`PriceList` port), never from the client | [`core/application/src/sales/ports.rs`](core/application/src/sales/ports.rs) |
+| Correlation id from the request into jobs and outbox messages | [`src/http/middleware/correlation.rs`](src/http/middleware/correlation.rs) |
+| Queued welcome email, audit listeners, WebSocket broadcasts on private channels (Reverb) | [`core/infrastructure/src/identity/`](core/infrastructure/src/identity), [`core/infrastructure/src/sales/`](core/infrastructure/src/sales) |
+| Inertia + React pages (login, users list with search, registration), session login, API tokens | [`resources/js/pages/`](resources/js/pages), [`src/http/handlers/`](src/http/handlers) |
+| OpenAPI 3.1 with `utoipa` + Swagger UI at `/docs` | [`src/http/openapi.rs`](src/http/openapi.rs) |
+| `laravel make:module` scaffolding a new aggregate across every layer | [`src/console/make_module.rs`](src/console/make_module.rs) |
+| One container image for the web server, queue worker, scheduler and migrations | [`Dockerfile`](Dockerfile), [`compose.yaml`](compose.yaml) |
+
+## Requirements
+
+- Rust 1.99 or later
+- Node.js 24 and npm
+- Docker (for the PostgreSQL and Redis in [`compose.yaml`](compose.yaml)), or your own PostgreSQL and Redis
+- Optional: the [Laravel CLI](https://laravel.com/rust/docs/installation). Without it, replace
+  `laravel <command>` with `cargo run -- <command>`.
+
+## Getting started
+
+```shell
+git clone <your-fork-url> my-app && cd my-app
+
+docker compose up -d        # PostgreSQL on 5432, Redis on 6379
+laravel key:generate        # creates .env from .env.example with a fresh APP_KEY
+npm install
+laravel migrate
+laravel db:seed             # sample members, the admin test@example.com / password, and prices
+laravel dev                 # web server, queue worker and Vite
+```
+
+Open <http://localhost:8000/login> and sign in with `test@example.com` / `password`.
+
+> The seeded password and the credentials in `compose.yaml` are for local development only.
+
+The scheduler delivers outbox messages left behind (for example after a crash); run
+`laravel schedule:work` in another terminal to enable it locally.
+
+### Realtime updates (optional)
+
+The users list refreshes live, and customers receive their orders' changes, through Laravel Reverb:
+
+1. In `.env`, set `BROADCAST_CONNECTION=reverb` and fill `REVERB_APP_ID`, `REVERB_APP_KEY` and
+   `REVERB_APP_SECRET` with values of your own (for example `openssl rand -hex 16` for the key and
+   `openssl rand -hex 32` for the secret).
+2. Run `laravel reverb:start` in a second terminal, and restart `laravel dev` so Vite picks up the key.
+
+### The API
+
+```shell
+# Issue a token (shown once; only its hash is stored)
+TOKEN=$(curl -s -X POST http://localhost:8000/api/tokens -H "Accept: application/json" \
+  -H "Content-Type: application/json" -d '{"email":"test@example.com","password":"password"}' | jq -r .token)
+AUTH=(-H "Accept: application/json" -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN")
+
+ORDER=$(curl -s -X POST http://localhost:8000/api/orders "${AUTH[@]}" -d '{"currency":"BRL"}' | jq -r .id)
+curl -s -X POST http://localhost:8000/api/orders/$ORDER/lines "${AUTH[@]}" \
+  -d '{"sku":"COFFEE-250G","quantity":2,"expected_version":1}'
+curl -s -X POST http://localhost:8000/api/orders/$ORDER/placement "${AUTH[@]}" -d '{"expected_version":2}'
+```
+
+Errors that are not about one field come back as `{"message": "...", "code": "..."}`, for example
+`409 {"code": "conflict.stale_version"}`. While signed in, browse the whole API at
+<http://localhost:8000/docs>.
+
+## Testing
+
+```shell
+cargo test -p domain -p application   # the core: milliseconds, no database
+cargo test --workspace                # everything (needs PostgreSQL)
+cargo clippy --workspace --all-targets -- -D warnings
+npm run types:check && npm run check
+```
+
+Guard tests worth knowing:
+
+- [`tests/architecture.rs`](tests/architecture.rs): `domain` and `application` never depend on the
+  framework, even transitively (`cargo metadata`); contexts never import each other; the domain uses
+  only pure libraries.
+- [`tests/contracts.rs`](tests/contracts.rs): the same port contracts run against the in-memory fakes
+  and the Laravel adapters, including stale-version conflicts and unit-of-work rollback.
+- [`tests/outbox.rs`](tests/outbox.rs): events are stored with the change, never for a rejected
+  one, delivered after commit, and carry the request's correlation id.
+- [`tests/openapi.rs`](tests/openapi.rs): every `/api` route is documented, and nothing else is.
+- Property tests (`proptest`) for the value objects in [`core/domain/src/properties.rs`](core/domain/src/properties.rs).
+
+## Adding a module
+
+```shell
+laravel make:module invoice --context billing
+```
+
+This creates the `Invoice` aggregate (id, value object, coded error, event, tests), the
+`InvoiceRepository` port, the `CreateInvoice` use case with its test, the Laravel model, repository
+and outbox publisher, a migration and the composition function, and registers the context in each
+crate and in the outbox routing. Then:
+
+1. `cargo test -p domain -p application`, and `laravel migrate`.
+2. Add a handler calling `use_cases::create_invoice()`, route it, and list it in `ApiDoc`.
+3. Add a contract for the new repository in `core/application/src/testing/contract.rs`.
+4. Add the new terms to the [glossary](docs/glossary.md) and the context to the [context map](docs/context-map.md).
+
+Not every module needs this. Simple CRUD and admin screens may use the framework directly (see
+ADR 0001, "When to use it").
+
+## Conventions
+
+- `<Name>Model` for framework models (`UserModel`), plain names for aggregates (`User`).
+- Use cases take an `&Actor` and a `<Action>Command` or `<Action>Query`, and return an
+  `<Action>Output`; responses never serialize a model.
+- Writes run inside `UnitOfWork`; hash passwords before opening it.
+- Every broken rule has a stable code; never change a published code.
+- New decisions get an ADR from [`docs/adr/template.md`](docs/adr/template.md).
+- [`AGENTS.md`](AGENTS.md) describes the layout and conventions for AI coding agents.
+
+## Before production
+
+- Replace every development credential (`compose.yaml`, seeded users) and keep secrets out of the repository.
+- Serve over HTTPS; restrict CORS in `src/config/cors.rs` to your frontends.
+- Review the permissions in the use cases for your domain; `/docs` is open to every signed-in user.
+- `laravel reverb:start` is a development server; plan a production WebSocket server.
+- API tokens never expire in this example; add expiry or use an identity provider (OIDC).
+- Outbox delivery is at least once: run every new consumer inside `inbox::once`, and alert on
+  set-aside messages (`outbox_messages.failed_at IS NOT NULL`); `outbox:retry` sends them again.
+- Build the image with `docker build .` and run one container per process (no command for the web
+  server, then `queue:work` and `schedule:work`), plus `migrate --force` once per deploy.
+  `docker compose --profile app up --build` runs that setup locally.
+
+## License
+
+MIT. See [LICENSE.md](LICENSE.md). Built on the Laravel for Rust application skeleton.

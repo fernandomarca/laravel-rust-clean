@@ -1,0 +1,125 @@
+use std::fmt;
+
+use uuid::Uuid;
+
+use crate::shared::{DomainRule, RuleKind};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct {{Aggregate}}Id(Uuid);
+
+impl {{Aggregate}}Id {
+    pub fn new(value: Uuid) -> Self {
+        Self(value)
+    }
+
+    pub fn value(self) -> Uuid {
+        self.0
+    }
+}
+
+impl fmt::Display for {{Aggregate}}Id {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+/// A value object: it can only hold a valid name. Replace or extend it with your own rules.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct {{Aggregate}}Name(String);
+
+impl {{Aggregate}}Name {
+    pub const MAX_LENGTH: usize = 255;
+
+    pub fn parse(value: &str) -> Result<Self, {{Aggregate}}Error> {
+        let value = value.trim();
+
+        if value.is_empty() || value.chars().count() > Self::MAX_LENGTH {
+            return Err({{Aggregate}}Error::InvalidName);
+        }
+
+        Ok(Self(value.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum {{Aggregate}}Event {
+    Created { id: {{Aggregate}}Id },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum {{Aggregate}}Error {
+    #[error("The name must have between 1 and 255 characters.")]
+    InvalidName,
+}
+
+impl DomainRule for {{Aggregate}}Error {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::InvalidName => "{{context}}.invalid_{{aggregate}}_name",
+        }
+    }
+
+    fn kind(&self) -> RuleKind {
+        match self {
+            Self::InvalidName => RuleKind::InvalidInput { field: "name" },
+        }
+    }
+}
+
+/// The {{aggregate}} aggregate root. `version` counts stored changes for optimistic concurrency.
+#[derive(Debug)]
+pub struct {{Aggregate}} {
+    id: {{Aggregate}}Id,
+    name: {{Aggregate}}Name,
+    version: u64,
+    events: Vec<{{Aggregate}}Event>,
+}
+
+impl {{Aggregate}} {
+    pub fn create(id: {{Aggregate}}Id, name: {{Aggregate}}Name) -> Self {
+        Self { id, name, version: 0, events: vec![{{Aggregate}}Event::Created { id }] }
+    }
+
+    pub fn restore(id: {{Aggregate}}Id, name: {{Aggregate}}Name, version: u64) -> Self {
+        Self { id, name, version, events: Vec::new() }
+    }
+
+    pub fn pull_events(&mut self) -> Vec<{{Aggregate}}Event> {
+        std::mem::take(&mut self.events)
+    }
+
+    pub fn id(&self) -> {{Aggregate}}Id {
+        self.id
+    }
+
+    pub fn name(&self) -> &{{Aggregate}}Name {
+        &self.name
+    }
+
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn creating_announces_the_new_{{aggregate}}() {
+        let id = {{Aggregate}}Id::new(Uuid::from_u128(1));
+        let mut {{aggregate}} = {{Aggregate}}::create(id, {{Aggregate}}Name::parse("Example").unwrap());
+
+        assert_eq!({{aggregate}}.pull_events(), [{{Aggregate}}Event::Created { id }]);
+    }
+
+    #[test]
+    fn names_are_validated() {
+        assert_eq!({{Aggregate}}Name::parse("  "), Err({{Aggregate}}Error::InvalidName));
+        assert_eq!({{Aggregate}}Error::InvalidName.code(), "{{context}}.invalid_{{aggregate}}_name");
+    }
+}

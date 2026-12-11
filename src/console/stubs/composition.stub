@@ -1,0 +1,14 @@
+
+pub fn create_{{aggregate}}() -> application::{{context}}::Create{{Aggregate}}<
+    infrastructure::{{context}}::Laravel{{Aggregate}}Repository,
+    LaravelIdGenerator,
+    infrastructure::{{context}}::Outbox{{Aggregate}}Events,
+    Transaction,
+> {
+    application::{{context}}::Create{{Aggregate}}::new(
+        infrastructure::{{context}}::Laravel{{Aggregate}}Repository,
+        LaravelIdGenerator,
+        infrastructure::{{context}}::Outbox{{Aggregate}}Events,
+        LaravelUnitOfWork,
+    )
+}
