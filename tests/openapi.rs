@@ -1,10 +1,9 @@
 use std::collections::BTreeSet;
 
-use app::http::openapi::ApiDoc;
+use app::http::openapi;
 use infrastructure::identity::UserModel;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use utoipa::OpenApi;
 
 const DOCUMENTED_METHODS: [&str; 5] = ["get", "post", "put", "patch", "delete"];
 
@@ -25,7 +24,7 @@ fn api_routes(app: &Application) -> BTreeSet<(String, String)> {
 }
 
 fn documented_operations() -> BTreeSet<(String, String)> {
-    let spec = serde_json::to_value(ApiDoc::openapi()).unwrap();
+    let spec = serde_json::to_value(openapi::document()).unwrap();
 
     spec["paths"]
         .as_object()
@@ -60,7 +59,7 @@ async fn every_api_route_is_documented_and_nothing_else(app: Application) {
 /// and "Execute" on one block calls the other.
 #[test]
 fn every_operation_has_a_unique_id() {
-    let spec = serde_json::to_value(ApiDoc::openapi()).unwrap();
+    let spec = serde_json::to_value(openapi::document()).unwrap();
     let mut seen = BTreeSet::new();
 
     for (path, item) in spec["paths"].as_object().unwrap() {

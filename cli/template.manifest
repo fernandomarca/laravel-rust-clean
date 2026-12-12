@@ -77,7 +77,11 @@ src/use_cases/mod.rs
 src/use_cases/identity.rs
 src/config
 src/console
-src/routes
+src/routes/mod.rs
+src/routes/api.rs
+src/routes/api/identity.rs
+src/routes/channels.rs
+src/routes/web.rs
 src/http/mod.rs
 src/http/actor.rs
 src/http/errors.rs
@@ -91,8 +95,8 @@ src/http/handlers/sessions.rs
 src/http/handlers/users.rs
 src/http/handlers/welcome.rs
 src/http/handlers/api/mod.rs
+src/http/handlers/api/identity
 src/http/handlers/api/tokens.rs
-src/http/handlers/api/users.rs
 src/http/handlers/api/version.rs
 
 tests/api.rs

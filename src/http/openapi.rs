@@ -1,57 +1,36 @@
 //! The OpenAPI document for the `/api` routes, served by `handlers::api_spec` and
-//! `handlers::api_docs`. Every `/api` route must appear in `paths` (`tests/openapi.rs`).
+//! `handlers::api_docs`. Every `/api` route must appear in it (`tests/openapi.rs`): the edge's
+//! own operations are here, and each bounded context describes its own in
+//! `handlers::api::<context>::Api`.
 
 use std::collections::BTreeMap;
 
-use application::identity::{RegisterUserOutput, UserSummary};
-// lrc:skip:start
-use application::sales::{OrderLineOutput, OrderOutput, OrderSummary};
-// lrc:skip:end
 use serde::Serialize;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi, ToSchema};
 
 use crate::http::handlers::api;
 
+/// The whole `/api` document: the edge's operations, then each context's.
+pub fn document() -> utoipa::openapi::OpenApi {
+    ApiDoc::openapi()
+        .merge_from(api::identity::Api::openapi())
+        // lrc:skip:start
+        .merge_from(api::sales::Api::openapi())
+    // lrc:skip:end
+    // lrc:openapi
+}
+
+/// The operations that belong to no bounded context: the API's version and its tokens.
 #[derive(OpenApi)]
 #[openapi(
     info(
         title = "Clean Architecture API",
         description = "Bearer tokens come from `POST /api/tokens`."
     ),
-    paths(
-        api::version::show,
-        api::tokens::store,
-        api::tokens::destroy,
-        api::users::index,
-        api::users::store,
-        api::users::destroy,
-        // lrc:skip:start
-        api::orders::index,
-        api::orders::store,
-        api::orders::show,
-        api::order_lines::store,
-        api::order_placements::store,
-        api::order_cancellations::store,
-        // lrc:skip:end
-    ),
-    components(schemas(
-        RegisterUserOutput,
-        UserSummary,
-        // lrc:skip:start
-        OrderOutput,
-        OrderLineOutput,
-        OrderSummary,
-        // lrc:skip:end
-    )),
+    paths(api::version::show, api::tokens::store, api::tokens::destroy),
     modifiers(&BearerToken),
-    tags(
-        (name = "tokens", description = "Issuing and revoking API tokens"),
-        (name = "users", description = "Registering, listing and removing users (identity context)"),
-        // lrc:skip:start
-        (name = "orders", description = "Drafting, filling, placing and cancelling orders (sales context)"),
-        // lrc:skip:end
-    )
+    tags((name = "tokens", description = "Issuing and revoking API tokens"))
 )]
 pub struct ApiDoc;
 

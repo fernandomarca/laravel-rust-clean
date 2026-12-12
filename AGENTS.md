@@ -5,12 +5,12 @@ A full-stack Laravel for Rust boilerplate (Inertia + React + TypeScript + Tailwi
 ## Project Layout
 
 - `src/app.rs` — Application configuration (`Application::configure()`), migrations, auth, routing, and middleware.
-- `src/routes/` — Route definitions (`web.rs`, `api.rs`, `channels.rs`).
-- `src/http/handlers/` — Request handlers organized by resource.
+- `src/routes/` — Route definitions (`web.rs`, `api.rs`, `channels.rs`); each bounded context's `/api` routes live in `src/routes/api/<context>.rs`, registered inside the authenticated group.
+- `src/http/handlers/` — Request handlers organized by resource; `/api` handlers live in `src/http/handlers/api/<context>/`, whose `mod.rs` holds that context's part of the OpenAPI document (`Api`).
 - `src/http/middleware/` — Application middleware (including `HandleInertiaRequests`).
 - `src/use_cases/` — Composition root, one module per bounded context (`use_cases::<context>::<use_case>()`): wires each core use case to its framework adapters.
 - `src/http/errors.rs` — Translates `ApplicationError` into HTTP responses (`.or_http()`).
-- `src/http/openapi.rs` — The OpenAPI document (`utoipa`) for the `/api` routes, served at `/docs` to signed-in users.
+- `src/http/openapi.rs` — The OpenAPI document (`utoipa`) for the `/api` routes, served at `/docs` to signed-in users: `document()` merges the edge's `ApiDoc` (version, tokens) with each context's `Api`.
 - `src/config/` — Application configuration structs.
 - `src/console/` — Console commands.
 <!-- lrc:skip:start -->
@@ -29,7 +29,7 @@ A full-stack Laravel for Rust boilerplate (Inertia + React + TypeScript + Tailwi
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `cargo run -- <command>` if the `laravel` CLI is not installed
 - Lint Rust: `cargo clippy --workspace --all-targets -- -D warnings`
 - Format Rust: `cargo fmt --all`
-- Scaffold with the `lrc` CLI: `lrc g aggregate <aggregate> --context <context>`, `lrc g context <context>`; add `--dry-run` to preview. It inserts code before `// lrc:<name>` marker comments: never remove them.
+- Scaffold with the `lrc` CLI: `lrc g context <context>`, `lrc g aggregate <aggregate> -c <context>`, `lrc g resource <aggregate> -c <context>` (API handlers, routes, OpenAPI, feature test), `lrc g use-case <action> -c <context> [--query]`; add `--dry-run` to preview. It inserts code before `// lrc:<name>` marker comments: never remove them.
 <!-- lrc:skip:start -->
 - Install `lrc` from this repository with `cargo install --path cli`; create a project with `lrc new <name>`; its end-to-end tests (need PostgreSQL): `cargo test -p lrc -- --ignored`
 - Code added to shared files for the `sales` example must sit between skip marker comments (see `cli/template.manifest`), or the CLI build fails.
@@ -55,7 +55,7 @@ A full-stack Laravel for Rust boilerplate (Inertia + React + TypeScript + Tailwi
 - Domain errors implement `DomainRule` with a stable `code` (`<context>.<rule>`) and a `RuleKind`; never change a published code. Use the `Clock` port instead of reading the time in the core.
 - Contexts never import each other: share data by id and by events. New terms go to `docs/glossary.md`, new contexts to `docs/context-map.md`, new decisions to an ADR from `docs/adr/template.md`.
 - Name framework models `<Name>Model` (e.g. `UserModel`) and keep the domain entity's plain name (`User`). Import models from `infrastructure`; there is no `src/models`.
-- Annotate every `/api` handler with `#[utoipa::path]`, giving it a unique `operation_id = "<resource>.<action>"` (handlers share names like `store`, and Swagger UI mixes up operations with the same id); laravel extractors are not inferred, so declare params, body and responses, including 401/422; then list it in `ApiDoc` in `src/http/openapi.rs`. Derive `ToSchema` on outputs and inputs; give `laravel::hash::Password` fields `#[schema(value_type = String, format = Password)]`. `tests/openapi.rs` fails when routes and the document diverge.
+- Annotate every `/api` handler with `#[utoipa::path]`, giving it a unique `operation_id = "<resource>.<action>"` (handlers share names like `store`, and Swagger UI mixes up operations with the same id); laravel extractors are not inferred, so declare params, body and responses, including 401/422; then list it in its context's `Api` (`src/http/handlers/api/<context>/mod.rs`), or in `ApiDoc` for the edge's own routes. Derive `ToSchema` on outputs and inputs; give `laravel::hash::Password` fields `#[schema(value_type = String, format = Password)]`. `tests/openapi.rs` fails when routes and the document diverge.
 - `src/app.rs` must call `services.discover("infrastructure")`, or the framework ignores the listeners, jobs and services declared there. `tests/infrastructure_discovery.rs` and `tests/architecture.rs` (transitive dependencies via `cargo metadata`, context isolation) guard these boundaries.
 - Keep tests straightforward and focused on app behavior. Write HTTP feature tests (`app.get`, `app.post`, etc.) with subsystem fakes (`queue::fake`, `mail::fake`, etc.), and test jobs, listeners, and scheduled logic directly in their own test files. Verify changes with real tests rather than throwaway scripts, and do not test framework behavior itself.
 

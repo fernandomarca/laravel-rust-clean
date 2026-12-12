@@ -26,6 +26,18 @@ fn project() -> TempDir {
             "async fn deliver(message: &OutboxMessageModel) -> laravel::Result<()> {\n    match x {\n        Some((\"identity\", _)) => crate::identity::deliver(message).await,\n        // lrc:deliver\n        _ => Err(laravel::Error::msg(format!(\n            \"no context delivers `{}`\",\n            t\n        ))),\n    }\n}\n",
         ),
         (
+            "src/http/handlers/api/mod.rs",
+            "pub mod identity;\n// lrc:contexts\npub mod tokens;\n",
+        ),
+        (
+            "src/http/openapi.rs",
+            "pub fn document() -> OpenApi {\n    ApiDoc::openapi()\n        .merge_from(api::identity::Api::openapi())\n        // lrc:openapi\n}\n",
+        ),
+        (
+            "src/routes/api.rs",
+            "mod identity;\n// lrc:contexts\n\npub fn routes(route: &mut Router) {\n    route.group(|route| {\n        identity::routes(route);\n        // lrc:routes\n    });\n}\n",
+        ),
+        (
             "src/use_cases/mod.rs",
             "pub mod identity;\n// lrc:contexts\n\ntype Transaction = LaravelUnitOfWork;\n",
         ),
@@ -238,6 +250,120 @@ fn the_project_root_is_found_from_a_subdirectory() {
     assert!(root.join("core/domain/src/billing/mod.rs").is_file());
 }
 
+#[test]
+fn a_resource_exposes_a_generated_aggregate_over_the_api() {
+    let project = project();
+    let root = project.path();
+    lrc(root, &["g", "aggregate", "credit_note", "-c", "billing"]);
+
+    let output = lrc(root, &["g", "resource", "credit_note", "-c", "billing"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(read(root, "core/application/src/billing/get_credit_note.rs").contains("pub struct GetCreditNote<R>"));
+    assert!(
+        read(root, "core/application/src/billing/mod.rs")
+            .contains("pub use get_credit_note::{GetCreditNote, GetCreditNoteQuery};")
+    );
+    assert!(read(root, "src/use_cases/billing.rs").contains("pub fn get_credit_note()"));
+    assert!(
+        read(root, "src/http/handlers/api/billing/credit_notes.rs").contains("operation_id = \"credit_notes.store\"")
+    );
+
+    let handlers = read(root, "src/http/handlers/api/billing/mod.rs");
+    for line in [
+        "pub mod credit_notes;",
+        "credit_notes::store,",
+        "credit_notes::show,",
+        "application::billing::CreditNoteOutput,",
+        "(name = \"credit_notes\"",
+    ] {
+        assert!(handlers.contains(line), "the context's handlers module has `{line}`");
+    }
+
+    let routes = read(root, "src/routes/api/billing.rs");
+    assert!(routes.contains("route.post(\"/credit-notes\", billing::credit_notes::store);"));
+    assert!(routes.contains("route.get(\"/credit-notes/{credit_note}\", billing::credit_notes::show);"));
+    assert!(read(root, "src/routes/api.rs").contains("        billing::routes(route);"));
+    assert_eq!(declares(root, "src/http/handlers/api/mod.rs", "billing"), 1);
+    assert!(read(root, "src/http/openapi.rs").contains(".merge_from(api::billing::Api::openapi())"));
+    assert!(read(root, "tests/credit_notes.rs").contains("async fn a_credit_note_is_created_and_shown"));
+}
+
+#[test]
+fn a_second_resource_joins_the_context_s_http_modules() {
+    let project = project();
+    let root = project.path();
+    for args in [
+        &["g", "aggregate", "invoice", "-c", "billing"][..],
+        &["g", "resource", "invoice", "-c", "billing"],
+        &["g", "aggregate", "credit_note", "-c", "billing"],
+    ] {
+        lrc(root, args);
+    }
+
+    let output = lrc(root, &["g", "resource", "credit_note", "-c", "billing"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        read(root, "src/routes/api.rs")
+            .matches("billing::routes(route);")
+            .count(),
+        1
+    );
+    assert_eq!(
+        read(root, "src/http/openapi.rs").matches("api::billing::Api").count(),
+        1
+    );
+    let handlers = read(root, "src/http/handlers/api/billing/mod.rs");
+    assert!(handlers.contains("pub mod invoices;") && handlers.contains("pub mod credit_notes;"));
+}
+
+#[test]
+fn a_resource_needs_a_generated_aggregate_and_is_made_once() {
+    let project = project();
+    let root = project.path();
+
+    let missing = lrc(root, &["g", "resource", "invoice", "-c", "billing"]);
+    assert!(!missing.status.success());
+    assert!(stderr(&missing).contains("lrc g aggregate invoice -c billing"));
+
+    lrc(root, &["g", "aggregate", "invoice", "-c", "billing"]);
+    lrc(root, &["g", "resource", "invoice", "-c", "billing"]);
+    let again = lrc(root, &["g", "resource", "invoice", "-c", "billing"]);
+    assert!(!again.status.success());
+    assert!(stderr(&again).contains("already exists"));
+}
+
+#[test]
+fn a_use_case_is_a_command_by_default_and_a_query_on_request() {
+    let project = project();
+    let root = project.path();
+    lrc(root, &["g", "context", "billing"]);
+
+    let command = lrc(root, &["g", "use-case", "approve_invoice", "-c", "billing"]);
+    let query = lrc(root, &["g", "use-case", "find_invoices", "-c", "billing", "--query"]);
+
+    assert!(command.status.success(), "{}", stderr(&command));
+    assert!(query.status.success(), "{}", stderr(&query));
+    assert!(read(root, "core/application/src/billing/approve_invoice.rs").contains("pub struct ApproveInvoice<U>"));
+    assert!(read(root, "core/application/src/billing/find_invoices.rs").contains("pub struct FindInvoices;"));
+    let module = read(root, "core/application/src/billing/mod.rs");
+    assert!(module.contains("pub use approve_invoice::{ApproveInvoice, ApproveInvoiceCommand, ApproveInvoiceOutput};"));
+    assert!(module.contains("pub use find_invoices::{FindInvoices, FindInvoicesOutput, FindInvoicesQuery};"));
+    let composition = read(root, "src/use_cases/billing.rs");
+    assert!(composition.contains("pub fn approve_invoice()") && composition.contains("pub fn find_invoices()"));
+}
+
+#[test]
+fn a_use_case_needs_an_existing_context() {
+    let project = project();
+
+    let output = lrc(project.path(), &["g", "use-case", "approve_invoice", "-c", "billing"]);
+
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("lrc g context billing"));
+}
+
 /// Generates into a copy of this repository and compiles the result. Slow, so CI runs it apart:
 /// `cargo test -p lrc -- --ignored`.
 #[test]
@@ -252,6 +378,9 @@ fn generated_code_compiles_and_passes_its_tests() {
         &["g", "context", "shipping"][..],
         &["g", "aggregate", "invoice", "-c", "billing"],
         &["g", "aggregate", "credit_note", "-c", "billing"],
+        &["g", "resource", "credit_note", "-c", "billing"],
+        &["g", "use-case", "approve_invoice", "-c", "billing"],
+        &["g", "use-case", "find_invoices", "-c", "billing", "--query"],
     ] {
         let output = lrc(copy.path(), args);
         assert!(output.status.success(), "{args:?}: {}", stderr(&output));
@@ -261,6 +390,7 @@ fn generated_code_compiles_and_passes_its_tests() {
         &["check", "--workspace", "--all-targets"][..],
         &["test", "-p", "domain", "-p", "application"],
         &["test", "--test", "architecture"],
+        &["test", "--test", "openapi", "every_operation_has_a_unique_id"],
     ] {
         let status = Command::new(env!("CARGO"))
             .args(args)

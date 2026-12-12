@@ -72,7 +72,7 @@ Dois bounded contexts mostram cada padrão e cada recurso do framework dentro da
 | Id de correlação da requisição levado aos jobs e às mensagens do outbox | [`src/http/middleware/correlation.rs`](src/http/middleware/correlation.rs) |
 | E-mail de boas-vindas em fila, listeners de auditoria, broadcast WebSocket em canais privados (Reverb) | [`core/infrastructure/src/identity/`](core/infrastructure/src/identity), [`core/infrastructure/src/sales/`](core/infrastructure/src/sales) |
 | Páginas Inertia + React (login, lista de usuários com busca, cadastro), login por sessão, tokens de API | [`resources/js/pages/`](resources/js/pages), [`src/http/handlers/`](src/http/handlers) |
-| OpenAPI 3.1 com `utoipa` + Swagger UI em `/docs` | [`src/http/openapi.rs`](src/http/openapi.rs) |
+| OpenAPI 3.1 com `utoipa` + Swagger UI em `/docs`, uma parte por bounded context | [`src/http/openapi.rs`](src/http/openapi.rs), [`src/http/handlers/api/`](src/http/handlers/api) |
 | A CLI `lrc`, que gera contextos e agregados em todas as camadas | [`cli/`](cli) |
 | Uma imagem de container para servidor web, worker da fila, agendador e migrations | [`Dockerfile`](Dockerfile), [`compose.yaml`](compose.yaml) |
 
@@ -179,6 +179,8 @@ cargo install --path cli                         # uma vez; coloca o `lrc` no PA
 lrc g aggregate invoice --context billing        # `g` é o apelido de `generate`
 lrc g context shipping                           # um contexto ainda sem agregados
 lrc g aggregate invoice -c billing --dry-run     # lista as mudanças sem escrever
+lrc g resource invoice -c billing                # POST/GET /api/invoices: handlers, rotas, OpenAPI, teste
+lrc g use-case approve_invoice -c billing        # esqueleto de caso de uso (`--query` para leitura)
 ```
 
 O `lrc g aggregate` cria o agregado `Invoice` (id, value object, erro com código, evento, testes), a porta
@@ -188,7 +190,9 @@ crate e no roteamento do outbox. Os geradores inserem código antes de comentár
 (`// lrc:contexts`, `// lrc:deliver`): mantenha-os. Depois:
 
 1. `cargo test -p domain -p application` e `laravel migrate`.
-2. Crie um handler que chame `use_cases::billing::create_invoice()`, a rota, e liste-o no `ApiDoc`.
+2. `lrc g resource invoice -c billing` o expõe: handlers `store` e `show` em
+   `src/http/handlers/api/billing/`, as rotas em `src/routes/api/billing.rs`, a parte do contexto no
+   documento OpenAPI, um caso de uso `GetInvoice` e um teste de feature.
 3. Crie um contrato para o novo repositório em `core/application/src/testing/contract.rs`.
 4. Acrescente os termos novos ao [glossário](docs/glossary.pt-BR.md) e o contexto ao [context map](docs/context-map.pt-BR.md).
 

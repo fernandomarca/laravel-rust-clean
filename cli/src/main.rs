@@ -65,6 +65,26 @@ enum Generate {
         #[arg(long)]
         table: Option<String>,
     },
+    /// A use case skeleton (a command in the unit of work, or a query) and its composition.
+    UseCase {
+        /// Its action in snake case, such as `approve_invoice`.
+        name: String,
+        /// The bounded context it belongs to, such as `billing`.
+        #[arg(long, short)]
+        context: String,
+        /// A read: no unit of work, a `Query` instead of a `Command`.
+        #[arg(long)]
+        query: bool,
+    },
+    /// The `/api` resource of an aggregate made by `g aggregate`: create and show handlers,
+    /// OpenAPI, routes, a `Get` use case and a feature test.
+    Resource {
+        /// The aggregate's name in snake case, such as `invoice`.
+        name: String,
+        /// The bounded context it belongs to, such as `billing`.
+        #[arg(long, short)]
+        context: String,
+    },
 }
 
 fn main() -> ExitCode {
@@ -100,6 +120,27 @@ fn run(what: Generate, root: Option<PathBuf>, dry_run: bool) -> Result<(), Strin
             generate::aggregate(&mut plan, &names)?;
             aggregate_next_steps(&names)
         }
+        Generate::UseCase { name, context, query } => {
+            let names = Names::new(&name, &context, None)?;
+            generate::use_case(&mut plan, &names, query)?;
+            format!(
+                "Generated the `{name}` use case in `{context}`; call it with `use_cases::{context}::{name}()`.\n\n\
+                 Next: give it its fields and ports, then cargo test -p application."
+            )
+        }
+        Generate::Resource { name, context } => {
+            let names = Names::new(&name, &context, None)?;
+            generate::resource(&mut plan, &names)?;
+            format!(
+                "Generated `/api/{url}` for `{name}` in `{context}`.\n\n\
+                 Next steps:\n  \
+                 1. laravel migrate   (if the `{table}` table is new)\n  \
+                 2. cargo test --test {plural}   (and `cargo test --test openapi`)",
+                url = names.url,
+                table = names.table,
+                plural = names.plural,
+            )
+        }
     };
 
     if dry_run {
@@ -127,8 +168,7 @@ fn aggregate_next_steps(names: &Names) -> String {
          Next steps:\n  \
          1. cargo test -p domain -p application\n  \
          2. laravel migrate   (creates the `{table}` table)\n  \
-         3. Add a handler in src/http/handlers/api/ calling `use_cases::{context}::create_{aggregate}()`,\n     \
-         route it in src/routes/api.rs, and list it in `ApiDoc` (src/http/openapi.rs).\n  \
+         3. Expose it over HTTP: lrc g resource {aggregate} -c {context}\n  \
          4. Add a contract for `{pascal}Repository` in core/application/src/testing/contract.rs.\n  \
          5. Add the new terms to docs/glossary.md and the context to docs/context-map.md."
     )

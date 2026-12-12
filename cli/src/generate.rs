@@ -9,6 +9,16 @@ const APPLICATION_PORT: &str = include_str!("../templates/application_port.stub"
 const INFRASTRUCTURE_AGGREGATE: &str = include_str!("../templates/infrastructure_aggregate.stub");
 const MIGRATION: &str = include_str!("../templates/migration.stub");
 const COMPOSITION: &str = include_str!("../templates/composition.stub");
+const APPLICATION_GET: &str = include_str!("../templates/application_get.stub");
+const COMPOSITION_GET: &str = include_str!("../templates/composition_get.stub");
+const HTTP_CONTEXT: &str = include_str!("../templates/http_context.stub");
+const HTTP_RESOURCE: &str = include_str!("../templates/http_resource.stub");
+const ROUTES_CONTEXT: &str = include_str!("../templates/routes_context.stub");
+const FEATURE_TEST: &str = include_str!("../templates/feature_test.stub");
+const USE_CASE_COMMAND: &str = include_str!("../templates/use_case_command.stub");
+const USE_CASE_QUERY: &str = include_str!("../templates/use_case_query.stub");
+const COMPOSITION_COMMAND: &str = include_str!("../templates/composition_command.stub");
+const COMPOSITION_QUERY: &str = include_str!("../templates/composition_query.stub");
 
 const CORE_CRATES: [&str; 3] = ["domain", "application", "infrastructure"];
 
@@ -124,4 +134,141 @@ pub fn aggregate(plan: &mut Plan, names: &Names) -> Result<(), String> {
     )?;
 
     plan.append(&format!("src/use_cases/{context}.rs"), "", &names.render(COMPOSITION))
+}
+
+/// A use case skeleton in an existing context: a command run inside the unit of work, or a query
+/// with `query` set, plus its composition function.
+pub fn use_case(plan: &mut Plan, names: &Names, query: bool) -> Result<(), String> {
+    let Names {
+        aggregate: action,
+        pascal,
+        context,
+        ..
+    } = names;
+
+    require(plan, &format!("core/domain/src/{context}/mod.rs"), || {
+        format!("the `{context}` context does not exist; run `lrc g context {context}` first")
+    })?;
+
+    let (template, composition, input) = if query {
+        (USE_CASE_QUERY, COMPOSITION_QUERY, "Query")
+    } else {
+        (USE_CASE_COMMAND, COMPOSITION_COMMAND, "Command")
+    };
+
+    plan.create(
+        &format!("core/application/src/{context}/{action}.rs"),
+        names.render(template),
+    )?;
+    plan.append(
+        &format!("core/application/src/{context}/mod.rs"),
+        "",
+        &format!("mod {action};\n\npub use {action}::{{{pascal}, {pascal}{input}, {pascal}Output}};\n"),
+    )?;
+    plan.append(&format!("src/use_cases/{context}.rs"), "", &names.render(composition))
+}
+
+/// The `/api` resource of a generated aggregate: a `Get` use case, `store` and `show` handlers
+/// described in OpenAPI, their routes and a feature test. Builds the context's HTTP modules on
+/// its first resource.
+pub fn resource(plan: &mut Plan, names: &Names) -> Result<(), String> {
+    let Names {
+        aggregate,
+        pascal,
+        plural,
+        context,
+        url,
+        ..
+    } = names;
+
+    require(
+        plan,
+        &format!("core/application/src/{context}/create_{aggregate}.rs"),
+        || {
+            format!(
+                "`{aggregate}` is not an aggregate of `{context}`; run `lrc g aggregate {aggregate} -c {context}` first"
+            )
+        },
+    )?;
+
+    plan.create(
+        &format!("core/application/src/{context}/get_{aggregate}.rs"),
+        names.render(APPLICATION_GET),
+    )?;
+    plan.append(
+        &format!("core/application/src/{context}/mod.rs"),
+        "",
+        &format!("mod get_{aggregate};\n\npub use get_{aggregate}::{{Get{pascal}, Get{pascal}Query}};\n"),
+    )?;
+    plan.append(
+        &format!("src/use_cases/{context}.rs"),
+        "",
+        &names.render(COMPOSITION_GET),
+    )?;
+
+    http_context(plan, names)?;
+
+    let handlers = format!("src/http/handlers/api/{context}/mod.rs");
+    plan.create(
+        &format!("src/http/handlers/api/{context}/{plural}.rs"),
+        names.render(HTTP_RESOURCE),
+    )?;
+    plan.insert_at_marker(&handlers, "handlers", &format!("pub mod {plural};"))?;
+    plan.insert_at_marker(&handlers, "paths", &format!("{plural}::store,"))?;
+    plan.insert_at_marker(&handlers, "paths", &format!("{plural}::show,"))?;
+    plan.insert_at_marker(
+        &handlers,
+        "schemas",
+        &format!("application::{context}::{pascal}Output,"),
+    )?;
+    plan.insert_at_marker(
+        &handlers,
+        "tags",
+        &format!("(name = \"{plural}\", description = \"Creating and showing {plural} ({context} context)\"),"),
+    )?;
+
+    let routes = format!("src/routes/api/{context}.rs");
+    plan.insert_at_marker(
+        &routes,
+        "routes",
+        &format!("route.post(\"/{url}\", {context}::{plural}::store);"),
+    )?;
+    plan.insert_at_marker(
+        &routes,
+        "routes",
+        &format!("route.get(\"/{url}/{{{aggregate}}}\", {context}::{plural}::show);"),
+    )?;
+
+    plan.create(&format!("tests/{plural}.rs"), names.render(FEATURE_TEST))
+}
+
+/// The context's HTTP modules, the first time one of its resources is generated: its handlers
+/// module with its part of the OpenAPI document, and its routes, both registered at the edge.
+fn http_context(plan: &mut Plan, names: &Names) -> Result<(), String> {
+    let context = &names.context;
+    let handlers = format!("src/http/handlers/api/{context}/mod.rs");
+
+    if plan.exists(&handlers) {
+        return Ok(());
+    }
+
+    plan.create(&handlers, names.render(HTTP_CONTEXT))?;
+    plan.insert_at_marker(
+        "src/http/handlers/api/mod.rs",
+        "contexts",
+        &format!("pub mod {context};"),
+    )?;
+    plan.insert_at_marker(
+        "src/http/openapi.rs",
+        "openapi",
+        &format!(".merge_from(api::{context}::Api::openapi())"),
+    )?;
+
+    plan.create(&format!("src/routes/api/{context}.rs"), names.render(ROUTES_CONTEXT))?;
+    plan.insert_at_marker("src/routes/api.rs", "contexts", &format!("mod {context};"))?;
+    plan.insert_at_marker("src/routes/api.rs", "routes", &format!("{context}::routes(route);"))
+}
+
+fn require(plan: &Plan, file: &str, message: impl FnOnce() -> String) -> Result<(), String> {
+    if plan.exists(file) { Ok(()) } else { Err(message()) }
 }

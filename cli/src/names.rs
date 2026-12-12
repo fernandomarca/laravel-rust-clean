@@ -1,16 +1,19 @@
-use heck::ToUpperCamelCase;
+use heck::{ToKebabCase, ToUpperCamelCase};
 
 /// Module names the core already uses; a context or aggregate may not take them.
 const RESERVED: [&str; 7] = ["shared", "ports", "testing", "outbox", "inbox", "app", "crate"];
 
-/// Every spelling of an aggregate and its context that the templates need.
+/// Every spelling of an aggregate (or a use case's action) and its context that the templates need.
 pub struct Names {
+    /// The aggregate, or the action of a use case, in snake case.
     pub aggregate: String,
     pub pascal: String,
     pub plural: String,
     pub context: String,
     pub context_pascal: String,
     pub table: String,
+    /// The plural in kebab case, for URLs: `credit-notes`.
+    pub url: String,
 }
 
 impl Names {
@@ -30,6 +33,7 @@ impl Names {
             context: context.to_owned(),
             context_pascal: context.to_upper_camel_case(),
             table: table.map_or_else(|| format!("{aggregate}s"), str::to_owned),
+            url: format!("{aggregate}s").to_kebab_case(),
         })
     }
 
@@ -41,6 +45,9 @@ impl Names {
             .replace("{{Context}}", &self.context_pascal)
             .replace("{{context}}", &self.context)
             .replace("{{table}}", &self.table)
+            .replace("{{url}}", &self.url)
+            .replace("{{Action}}", &self.pascal)
+            .replace("{{action}}", &self.aggregate)
     }
 }
 

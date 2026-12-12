@@ -72,7 +72,7 @@ Two bounded contexts show each pattern and each framework feature inside the arc
 | Correlation id from the request into jobs and outbox messages | [`src/http/middleware/correlation.rs`](src/http/middleware/correlation.rs) |
 | Queued welcome email, audit listeners, WebSocket broadcasts on private channels (Reverb) | [`core/infrastructure/src/identity/`](core/infrastructure/src/identity), [`core/infrastructure/src/sales/`](core/infrastructure/src/sales) |
 | Inertia + React pages (login, users list with search, registration), session login, API tokens | [`resources/js/pages/`](resources/js/pages), [`src/http/handlers/`](src/http/handlers) |
-| OpenAPI 3.1 with `utoipa` + Swagger UI at `/docs` | [`src/http/openapi.rs`](src/http/openapi.rs) |
+| OpenAPI 3.1 with `utoipa` + Swagger UI at `/docs`, one part per bounded context | [`src/http/openapi.rs`](src/http/openapi.rs), [`src/http/handlers/api/`](src/http/handlers/api) |
 | The `lrc` CLI generating contexts and aggregates across every layer | [`cli/`](cli) |
 | One container image for the web server, queue worker, scheduler and migrations | [`Dockerfile`](Dockerfile), [`compose.yaml`](compose.yaml) |
 
@@ -179,6 +179,8 @@ cargo install --path cli                         # once; puts `lrc` on your PATH
 lrc g aggregate invoice --context billing        # `g` is short for `generate`
 lrc g context shipping                           # a context without aggregates yet
 lrc g aggregate invoice -c billing --dry-run     # list the changes without writing
+lrc g resource invoice -c billing                # POST/GET /api/invoices: handlers, routes, OpenAPI, test
+lrc g use-case approve_invoice -c billing        # a use case skeleton (`--query` for a read)
 ```
 
 `lrc g aggregate` creates the `Invoice` aggregate (id, value object, coded error, event, tests), the
@@ -188,7 +190,9 @@ crate and in the outbox routing. Generators insert code before marker comments (
 `// lrc:deliver`): keep them. Then:
 
 1. `cargo test -p domain -p application`, and `laravel migrate`.
-2. Add a handler calling `use_cases::billing::create_invoice()`, route it, and list it in `ApiDoc`.
+2. `lrc g resource invoice -c billing` exposes it: `store` and `show` handlers in
+   `src/http/handlers/api/billing/`, their routes in `src/routes/api/billing.rs`, the context's part of
+   the OpenAPI document, a `GetInvoice` use case and a feature test.
 3. Add a contract for the new repository in `core/application/src/testing/contract.rs`.
 4. Add the new terms to the [glossary](docs/glossary.md) and the context to the [context map](docs/context-map.md).
 

@@ -35,10 +35,12 @@ Open <http://localhost:8000/login> and sign in with `test@example.com` / `passwo
 lrc g context billing                        # a bounded context in every core crate
 lrc g aggregate invoice --context billing    # an aggregate, its use case, adapters and migration
 lrc g aggregate invoice -c billing --dry-run # preview without writing
+lrc g resource invoice -c billing            # POST/GET /api/invoices: handlers, routes, OpenAPI, test
+lrc g use-case approve_invoice -c billing    # a use case skeleton (`--query` for a read)
 ```
 
-Then expose the use case (a handler in `src/http/handlers/api/`, a route, an entry in `ApiDoc`), add
-a contract for the new repository, and record the new terms in the glossary and the context map.
+Then run `laravel migrate`, add a contract for the new repository, and record the new terms in the
+glossary and the context map.
 Generators insert code before `// lrc:<name>` comments: keep them.
 
 ## Testing

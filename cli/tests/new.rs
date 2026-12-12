@@ -50,7 +50,8 @@ fn a_new_project_holds_the_foundation_and_identity_but_not_the_example() {
         "core/domain/src/identity/user.rs",
         "core/infrastructure/src/outbox/mod.rs",
         "core/infrastructure/src/inbox/mod.rs",
-        "src/http/handlers/api/users.rs",
+        "src/http/handlers/api/identity/users.rs",
+        "src/routes/api/identity.rs",
         "tests/architecture.rs",
         "docs/adr/0003-integration-between-contexts.md",
         "Dockerfile",
@@ -60,7 +61,9 @@ fn a_new_project_holds_the_foundation_and_identity_but_not_the_example() {
     }
     for left_out in [
         "core/domain/src/sales",
-        "src/http/handlers/api/orders.rs",
+        "src/http/handlers/api/sales",
+        "src/routes/api/sales.rs",
+        "src/use_cases/sales.rs",
         "tests/orders.rs",
         "tests/departed_customers.rs",
         "cli",
@@ -154,6 +157,9 @@ fn a_new_project_passes_its_checks_and_keeps_passing_as_it_grows() {
     for args in [
         &["g", "aggregate", "invoice", "-c", "billing"][..],
         &["g", "aggregate", "credit_note", "-c", "billing"],
+        &["g", "resource", "credit_note", "-c", "billing"],
+        &["g", "use-case", "approve_invoice", "-c", "billing"],
+        &["g", "use-case", "find_invoices", "-c", "billing", "--query"],
     ] {
         let output = lrc(&root, args);
         assert!(output.status.success(), "{args:?}: {}", stderr(&output));

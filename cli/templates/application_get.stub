@@ -1,0 +1,80 @@
+use domain::{{context}}::{{Aggregate}}Id;
+use uuid::Uuid;
+
+use super::ports::{{Aggregate}}Repository;
+use super::{{Aggregate}}Output;
+use crate::{Actor, ApplicationError};
+
+pub struct Get{{Aggregate}}Query {
+    pub id: Uuid,
+}
+
+pub struct Get{{Aggregate}}<R> {
+    {{aggregates}}: R,
+}
+
+impl<R: {{Aggregate}}Repository> Get{{Aggregate}}<R> {
+    pub fn new({{aggregates}}: R) -> Self {
+        Self { {{aggregates}} }
+    }
+
+    /// Every signed-in actor may read a {{aggregate}}; restrict it here when your rules say so.
+    #[tracing::instrument(name = "{{context}}.get_{{aggregate}}", skip_all, fields(actor = %actor.id, {{aggregate}} = %query.id), err(Display))]
+    pub async fn execute(&self, actor: &Actor, query: Get{{Aggregate}}Query) -> Result<{{Aggregate}}Output, ApplicationError> {
+        let {{aggregate}} = self
+            .{{aggregates}}
+            .find({{Aggregate}}Id::new(query.id))
+            .await?
+            .ok_or(ApplicationError::NotFound)?;
+
+        Ok({{Aggregate}}Output {
+            id: {{aggregate}}.id().value(),
+            name: {{aggregate}}.name().as_str().to_owned(),
+            version: {{aggregate}}.version(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use domain::{{context}}::{ {{Aggregate}}, {{Aggregate}}Name };
+
+    use super::*;
+    use crate::ports::Result;
+    use crate::testing::member;
+
+    #[derive(Clone, Default)]
+    struct InMemory{{Aggregate}}s(Arc<Mutex<Vec<(Uuid, String)>>>);
+
+    impl {{Aggregate}}Repository for InMemory{{Aggregate}}s {
+        async fn find(&self, id: {{Aggregate}}Id) -> Result<Option<{{Aggregate}}>> {
+            let rows = self.0.lock().unwrap();
+
+            Ok(rows
+                .iter()
+                .find(|(stored, _)| *stored == id.value())
+                .map(|(_, name)| {{Aggregate}}::restore(id, {{Aggregate}}Name::parse(name).unwrap(), 1)))
+        }
+
+        async fn add(&self, {{aggregate}}: &{{Aggregate}}) -> Result<u64> {
+            self.0.lock().unwrap().push(({{aggregate}}.id().value(), {{aggregate}}.name().as_str().to_owned()));
+            Ok(1)
+        }
+    }
+
+    #[tokio::test]
+    async fn it_shows_a_stored_{{aggregate}}_and_reports_a_missing_one() {
+        let {{aggregates}} = InMemory{{Aggregate}}s::default();
+        let id = Uuid::from_u128(1);
+        {{aggregates}}.0.lock().unwrap().push((id, "Example".into()));
+        let get = Get{{Aggregate}}::new({{aggregates}});
+
+        let output = get.execute(&member(), Get{{Aggregate}}Query { id }).await.unwrap();
+        assert_eq!((output.name.as_str(), output.version), ("Example", 1));
+
+        let missing = get.execute(&member(), Get{{Aggregate}}Query { id: Uuid::from_u128(2) }).await;
+        assert!(matches!(missing, Err(ApplicationError::NotFound)));
+    }
+}

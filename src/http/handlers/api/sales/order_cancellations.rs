@@ -3,9 +3,9 @@ use infrastructure::identity::UserModel;
 use laravel::prelude::*;
 use uuid::Uuid;
 
+use super::order_placements::VersionCheck;
 use crate::http::actor::actor;
 use crate::http::errors::OrHttp;
-use crate::http::handlers::api::order_placements::VersionCheck;
 use crate::http::openapi::{CodedErrorResponse, ErrorResponse};
 use crate::use_cases;
 
