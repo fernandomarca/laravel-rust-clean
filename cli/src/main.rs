@@ -3,6 +3,7 @@
 
 mod generate;
 mod names;
+mod new;
 mod plan;
 
 use std::path::{Path, PathBuf};
@@ -17,7 +18,7 @@ use crate::plan::Plan;
 #[command(
     name = "lrc",
     version,
-    about = "Grow a laravel-rust-clean project one module at a time"
+    about = "Create a laravel-rust-clean project and grow it one module at a time"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -26,6 +27,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Create a project with the foundation and the `identity` context, and nothing else.
+    New {
+        /// The project's name, such as `shop` or `shop-api`; also its directory.
+        name: String,
+    },
     /// Generate code in the current project.
     #[command(visible_alias = "g")]
     Generate {
@@ -62,9 +68,12 @@ enum Generate {
 }
 
 fn main() -> ExitCode {
-    let Command::Generate { what, root, dry_run } = Cli::parse().command;
+    let outcome = match Cli::parse().command {
+        Command::New { name } => new::project(&name),
+        Command::Generate { what, root, dry_run } => run(what, root, dry_run),
+    };
 
-    match run(what, root, dry_run) {
+    match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("error: {message}");

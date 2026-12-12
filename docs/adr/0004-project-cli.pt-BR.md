@@ -55,6 +55,12 @@ crescer uma peça por vez (`nest generate module|resource|...`).
    `new` funcionar offline e na versão da CLI) e `insta` para snapshots.
 7. **Versão do template.** A partir do passo 2, os projetos gerados registram a versão do
    template com que nasceram, para a CLI gerar código compatível ou explicar o que mudou.
+8. **Uma única fonte para o template.** O `lrc new` copia este repositório: os arquivos listados
+   em `cli/template.manifest` (uma lista de inclusão, então arquivos de exemplo novos ficam de fora
+   sozinhos), sem as linhas entre os comentários marcadores de exclusão nos arquivos compartilhados,
+   mais `cli/templates/project/`. O build script da CLI monta o template dentro do binário e falha
+   se o vocabulário do exemplo vazar; o `lrc new` depois atualiza offline as entradas do próprio
+   projeto no `Cargo.lock` e formata o código.
 
 ## Consequências
 

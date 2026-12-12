@@ -52,6 +52,11 @@ piece at a time (`nest generate module|resource|...`).
    works offline and matches the CLI's version) and `insta` for snapshots.
 7. **Template version.** From step 2, generated projects record the template version they were
    created with, so the CLI can generate compatible code or explain what changed.
+8. **One source for the template.** `lrc new` copies this repository: the files listed in
+   `cli/template.manifest` (an allowlist, so new example files stay out by themselves), without
+   the lines between skip marker comments in shared files, plus `cli/templates/project/`. The CLI's
+   build script assembles it into the binary and fails when the example's vocabulary would leak;
+   `lrc new` then refreshes the project's own `Cargo.lock` entries offline and formats the code.
 
 ## Consequences
 

@@ -5,6 +5,8 @@
 pub mod identity;
 pub mod inbox;
 pub mod outbox;
+// lrc:skip:start
 pub mod sales;
+// lrc:skip:end
 pub mod shared;
 // lrc:contexts

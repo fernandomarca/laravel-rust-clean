@@ -58,8 +58,10 @@ jobs:
             - name: Test everything
               run: cargo test --workspace
 
-            - name: Generated code compiles (lrc end to end)
+            # lrc:skip:start
+            - name: lrc end to end (new project and generators)
               run: cargo test -p lrc -- --ignored
+            # lrc:skip:end
 
     frontend:
         name: Frontend

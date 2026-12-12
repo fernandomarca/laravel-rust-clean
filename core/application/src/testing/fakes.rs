@@ -3,16 +3,23 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use domain::identity::{Email, PasswordHash, Role, User, UserId, UserName};
+// lrc:skip:start
 use domain::sales::{Currency, CustomerId, Money, Order, OrderId, OrderLine, OrderStatus, Sku};
+// lrc:skip:end
 use jiff::Timestamp;
 use uuid::Uuid;
 
 use crate::identity::ports::{PasswordHasher, UserQueries, UserRepository};
 use crate::identity::{ListUsersQuery, UserSummary};
 use crate::ports::{BoxFuture, Clock, EventPublisher, IdGenerator, Result, UnitOfWork};
+// lrc:skip:start
 use crate::sales::OrderSummary;
 use crate::sales::ports::{OrderQueries, OrderRepository, PriceList};
-use crate::{Actor, ApplicationError, Page};
+// lrc:skip:end
+use crate::{Actor, Page};
+// lrc:skip:start
+use crate::ApplicationError;
+// lrc:skip:end
 
 /// An admin actor that no fake store contains.
 pub fn admin() -> Actor {
@@ -234,6 +241,7 @@ impl UserQueries for InMemoryUsers {
     }
 }
 
+// lrc:skip:start
 #[derive(Clone)]
 struct StoredOrder {
     customer: CustomerId,
@@ -388,3 +396,4 @@ impl PriceList for InMemoryPrices {
             .transpose()
     }
 }
+// lrc:skip:end

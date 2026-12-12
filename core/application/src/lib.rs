@@ -6,7 +6,9 @@ mod pagination;
 pub mod ports;
 
 pub mod identity;
+// lrc:skip:start
 pub mod sales;
+// lrc:skip:end
 // lrc:contexts
 
 #[cfg(any(test, feature = "testing"))]

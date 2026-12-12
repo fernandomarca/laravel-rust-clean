@@ -2,14 +2,20 @@
 //! Each check expects an empty store.
 
 use domain::identity::{Email, PasswordHash, Role, User, UserId, UserName};
+// lrc:skip:start
 use domain::sales::{Currency, CustomerId, Money, Order, OrderId, Quantity, Sku};
 use jiff::Timestamp;
+// lrc:skip:end
 use uuid::Uuid;
 
+// lrc:skip:start
 use crate::ApplicationError;
+// lrc:skip:end
 use crate::identity::ListUsersQuery;
 use crate::identity::ports::{UserQueries, UserRepository};
+// lrc:skip:start
 use crate::sales::ports::{OrderQueries, OrderRepository};
+// lrc:skip:end
 
 fn new_user(id: u128, name: &str, email: &str) -> User {
     User::register(
@@ -84,6 +90,7 @@ pub async fn user_queries_contract(users: &impl UserRepository, queries: &impl U
     assert_eq!(second.items[0].name, "John Smith", "results are ordered by name");
 }
 
+// lrc:skip:start
 fn draft(id: u128, customer: u128) -> Order {
     let mut order = Order::draft(
         OrderId::new(Uuid::from_u128(id)),
@@ -192,11 +199,15 @@ pub async fn order_queries_contract(orders: &impl OrderRepository, queries: &imp
         "without a customer every order is listed and paged"
     );
 }
+// lrc:skip:end
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{InMemoryOrders, InMemoryUsers};
+    use crate::testing::InMemoryUsers;
+    // lrc:skip:start
+    use crate::testing::InMemoryOrders;
+    // lrc:skip:end
 
     #[tokio::test]
     async fn the_in_memory_users_honour_the_contracts() {
@@ -206,6 +217,7 @@ mod tests {
         user_queries_contract(&users, &users).await;
     }
 
+    // lrc:skip:start
     #[tokio::test]
     async fn the_in_memory_orders_honour_the_contracts() {
         order_repository_contract(&InMemoryOrders::default()).await;
@@ -213,4 +225,5 @@ mod tests {
         let orders = InMemoryOrders::default();
         order_queries_contract(&orders, &orders).await;
     }
+    // lrc:skip:end
 }

@@ -30,7 +30,7 @@ impl ApplicationError {
         Self::Infrastructure(Box::new(error))
     }
 
-    /// A stable, machine-readable code for clients, such as `sales.order_not_draft`.
+    /// A stable, machine-readable code for clients, such as `identity.cannot_remove_self`.
     pub fn code(&self) -> &'static str {
         match self {
             Self::Domain(rule) => rule.code(),

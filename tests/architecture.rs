@@ -8,7 +8,13 @@ use std::process::Command;
 use serde_json::Value;
 
 /// The core, and the CLI that edits projects without compiling them (ADR 0004).
-const FRAMEWORK_FREE: [&str; 3] = ["domain", "application", "lrc"];
+const FRAMEWORK_FREE: &[&str] = &[
+    "domain",
+    "application",
+    // lrc:skip:start
+    "lrc",
+    // lrc:skip:end
+];
 const DOMAIN_DEPENDENCIES: [&str; 3] = ["jiff", "thiserror", "uuid"];
 
 fn root() -> &'static Path {
@@ -111,7 +117,7 @@ fn rust_files(dir: &Path) -> Vec<PathBuf> {
 fn the_core_never_depends_on_the_framework_even_indirectly() {
     let metadata = metadata();
 
-    for krate in FRAMEWORK_FREE {
+    for &krate in FRAMEWORK_FREE {
         let framework: Vec<_> = transitive_dependencies(&metadata, krate)
             .into_iter()
             .filter(|name| name.starts_with("laravel") || name == "infrastructure" || name == "axum")
@@ -127,7 +133,11 @@ fn the_domain_uses_only_pure_libraries() {
     let section = manifest.split("[dependencies]").nth(1).unwrap_or_default();
     let dependencies = section.split("\n[").next().unwrap_or_default();
 
-    for line in dependencies.lines().filter(|line| !line.trim().is_empty()) {
+    for line in dependencies
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+    {
         let name = line.split(['.', ' ', '=']).next().unwrap();
         assert!(
             DOMAIN_DEPENDENCIES.contains(&name),
@@ -151,8 +161,8 @@ fn contexts() -> Vec<String> {
 fn bounded_contexts_never_import_each_other() {
     let contexts = contexts();
     assert!(
-        contexts.len() >= 2,
-        "expected at least two bounded contexts, found {contexts:?}"
+        !contexts.is_empty(),
+        "expected at least one bounded context, found none"
     );
 
     for layer in ["domain", "application", "infrastructure"] {

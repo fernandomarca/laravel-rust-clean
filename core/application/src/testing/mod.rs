@@ -4,6 +4,8 @@ pub mod contract;
 mod fakes;
 
 pub use fakes::{
-    FakeHasher, FixedClock, InMemoryOrders, InMemoryPrices, InMemoryUsers, InlineTransaction, RecordedEvents,
-    SequentialIds, admin, member,
+    FakeHasher, FixedClock, InMemoryUsers, InlineTransaction, RecordedEvents, SequentialIds, admin, member,
 };
+// lrc:skip:start
+pub use fakes::{InMemoryOrders, InMemoryPrices};
+// lrc:skip:end

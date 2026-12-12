@@ -2,7 +2,9 @@
 //! context. Contexts never import each other; they share only `shared`.
 
 pub mod identity;
+// lrc:skip:start
 pub mod sales;
+// lrc:skip:end
 // lrc:contexts
 pub mod shared;
 

@@ -4,7 +4,9 @@
 use std::collections::BTreeMap;
 
 use application::identity::{RegisterUserOutput, UserSummary};
+// lrc:skip:start
 use application::sales::{OrderLineOutput, OrderOutput, OrderSummary};
+// lrc:skip:end
 use serde::Serialize;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi, ToSchema};
@@ -14,8 +16,8 @@ use crate::http::handlers::api;
 #[derive(OpenApi)]
 #[openapi(
     info(
-        title = "Laravel Rust Clean Architecture API",
-        description = "Example API of the laravel-rust-clean boilerplate. Bearer tokens come from `POST /api/tokens`."
+        title = "Clean Architecture API",
+        description = "Bearer tokens come from `POST /api/tokens`."
     ),
     paths(
         api::version::show,
@@ -24,19 +26,31 @@ use crate::http::handlers::api;
         api::users::index,
         api::users::store,
         api::users::destroy,
+        // lrc:skip:start
         api::orders::index,
         api::orders::store,
         api::orders::show,
         api::order_lines::store,
         api::order_placements::store,
         api::order_cancellations::store,
+        // lrc:skip:end
     ),
-    components(schemas(RegisterUserOutput, UserSummary, OrderOutput, OrderLineOutput, OrderSummary)),
+    components(schemas(
+        RegisterUserOutput,
+        UserSummary,
+        // lrc:skip:start
+        OrderOutput,
+        OrderLineOutput,
+        OrderSummary,
+        // lrc:skip:end
+    )),
     modifiers(&BearerToken),
     tags(
         (name = "tokens", description = "Issuing and revoking API tokens"),
         (name = "users", description = "Registering, listing and removing users (identity context)"),
+        // lrc:skip:start
         (name = "orders", description = "Drafting, filling, placing and cancelling orders (sales context)"),
+        // lrc:skip:end
     )
 )]
 pub struct ApiDoc;
@@ -89,7 +103,7 @@ pub struct ErrorResponse {
 }
 
 /// A use case error that is not about one input field (`403`, `404`, `409`). `code` is stable
-/// across releases, such as `sales.order_not_draft`; `message` is for humans.
+/// across releases, such as `identity.cannot_remove_self`; `message` is for humans.
 #[derive(Serialize, ToSchema)]
 pub struct CodedErrorResponse {
     pub message: String,

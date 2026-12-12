@@ -126,12 +126,12 @@ async fn stored(event_type: &str, attempts: i32, published_at: Option<Timestamp>
 #[laravel::test]
 async fn a_message_that_keeps_failing_is_set_aside_until_retried(app: Application) {
     let _queue = queue::fake();
-    let message = stored("billing.invoice_sent", MAX_ATTEMPTS - 1, None).await;
+    let message = stored("no-such-context.event_sent", MAX_ATTEMPTS - 1, None).await;
 
     assert_eq!(outbox::relay(10).await.unwrap(), 0);
     app.assert_database_has(
         "outbox_messages",
-        json!({ "id": message.id, "attempts": MAX_ATTEMPTS, "last_error": "no context delivers `billing.invoice_sent`" }),
+        json!({ "id": message.id, "attempts": MAX_ATTEMPTS, "last_error": "no context delivers `no-such-context.event_sent`" }),
     )
     .await;
     app.assert_database_missing("outbox_messages", json!({ "failed_at": null }))
@@ -151,7 +151,7 @@ async fn a_message_that_keeps_failing_is_set_aside_until_retried(app: Applicatio
 
 #[laravel::test]
 async fn a_failed_delivery_is_retried_until_the_limit(app: Application) {
-    stored("billing.invoice_sent", 0, None).await;
+    stored("no-such-context.event_sent", 0, None).await;
 
     outbox::relay(10).await.unwrap();
 

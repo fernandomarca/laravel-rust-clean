@@ -263,19 +263,26 @@ fn generated_code_compiles_and_passes_its_tests() {
     }
 }
 
+/// Copies the repository without build output, dependencies, history or runtime files (it keeps
+/// only the `.gitignore` files of `storage/`, which the project template lists).
 fn copy_project(from: &Path, to: &Path) {
+    copy_tree(from, to, false);
+}
+
+fn copy_tree(from: &Path, to: &Path, in_storage: bool) {
     for entry in fs::read_dir(from).unwrap() {
         let entry = entry.unwrap();
         let name = entry.file_name();
-        if ["target", "node_modules", ".git", "storage"].contains(&name.to_str().unwrap_or_default()) {
+        let name = name.to_str().unwrap_or_default();
+        if ["target", "node_modules", ".git"].contains(&name) {
             continue;
         }
 
-        let destination = to.join(&name);
+        let destination = to.join(name);
         if entry.file_type().unwrap().is_dir() {
             fs::create_dir_all(&destination).unwrap();
-            copy_project(&entry.path(), &destination);
-        } else {
+            copy_tree(&entry.path(), &destination, in_storage || name == "storage");
+        } else if !in_storage || name == ".gitignore" {
             fs::copy(entry.path(), destination).unwrap();
         }
     }

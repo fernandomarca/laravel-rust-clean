@@ -3,16 +3,23 @@
 use application::ApplicationError;
 use application::identity::ports::UserRepository;
 use application::ports::UnitOfWork;
+// lrc:skip:start
 use application::sales::ports::PriceList;
-use application::testing::contract::{
-    order_queries_contract, order_repository_contract, user_queries_contract, user_repository_contract,
-};
+// lrc:skip:end
+use application::testing::contract::{user_queries_contract, user_repository_contract};
+// lrc:skip:start
+use application::testing::contract::{order_queries_contract, order_repository_contract};
+// lrc:skip:end
 use domain::identity::{Email, PasswordHash, Role, User, UserId, UserName};
+// lrc:skip:start
 use domain::sales::{Currency, Money, Sku};
+// lrc:skip:end
 use infrastructure::identity::{LaravelUserQueries, LaravelUserRepository};
-use infrastructure::sales::{LaravelOrderQueries, LaravelOrderRepository, LaravelPriceList, PriceModel};
 use infrastructure::shared::LaravelUnitOfWork;
+// lrc:skip:start
+use infrastructure::sales::{LaravelOrderQueries, LaravelOrderRepository, LaravelPriceList, PriceModel};
 use laravel::model::create;
+// lrc:skip:end
 use laravel::testing::prelude::*;
 use uuid::Uuid;
 
@@ -37,6 +44,7 @@ async fn the_laravel_user_queries_honour_the_contract(_app: Application) {
     user_queries_contract(&LaravelUserRepository, &LaravelUserQueries).await;
 }
 
+// lrc:skip:start
 #[laravel::test]
 async fn the_laravel_order_repository_honours_the_contract(_app: Application) {
     order_repository_contract(&LaravelOrderRepository).await;
@@ -46,6 +54,7 @@ async fn the_laravel_order_repository_honours_the_contract(_app: Application) {
 async fn the_laravel_order_queries_honour_the_contract(_app: Application) {
     order_queries_contract(&LaravelOrderRepository, &LaravelOrderQueries).await;
 }
+// lrc:skip:end
 
 #[laravel::test]
 async fn a_failed_unit_of_work_rolls_back_its_writes(app: Application) {
@@ -78,6 +87,7 @@ async fn a_successful_unit_of_work_commits_its_writes(app: Application) {
         .await;
 }
 
+// lrc:skip:start
 #[laravel::test]
 async fn the_laravel_price_list_prices_a_sku_per_currency(_app: Application) {
     create!(PriceModel {
@@ -99,3 +109,4 @@ async fn the_laravel_price_list_prices_a_sku_per_currency(_app: Application) {
         "a price in one currency says nothing about another"
     );
 }
+// lrc:skip:end

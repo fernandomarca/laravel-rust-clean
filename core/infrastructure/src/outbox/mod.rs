@@ -48,7 +48,7 @@ impl OutboxMessageModel {
 /// An event other contexts and systems may consume. Its JSON is a published contract: change it
 /// only compatibly (add optional fields), or publish a new `VERSION` next to the old one.
 pub trait IntegrationEvent: Serialize {
-    /// `<context>.<event>`, such as `sales.order_placed`.
+    /// `<context>.<event>`, such as `identity.user_registered`.
     const TYPE: &'static str;
     const VERSION: i32;
 
@@ -157,7 +157,9 @@ pub async fn prune(before: Timestamp) -> laravel::Result<u64> {
 async fn deliver(message: &OutboxMessageModel) -> laravel::Result<()> {
     let delivered = match message.event_type.split_once('.') {
         Some(("identity", _)) => crate::identity::deliver(message).await,
+        // lrc:skip:start
         Some(("sales", _)) => crate::sales::deliver(message).await,
+        // lrc:skip:end
         // lrc:deliver
         _ => Err(laravel::Error::msg(format!(
             "no context delivers `{}`",
@@ -166,7 +168,13 @@ async fn deliver(message: &OutboxMessageModel) -> laravel::Result<()> {
     };
     delivered?;
 
-    crate::sales::consume(message).await
+    // Contexts that follow other contexts' events...
+    // lrc:skip:start
+    crate::sales::consume(message).await?;
+    // lrc:skip:end
+    // lrc:consume
+
+    Ok(())
 }
 
 async fn record_failure(mut message: OutboxMessageModel, error: laravel::Error) -> laravel::Result<()> {

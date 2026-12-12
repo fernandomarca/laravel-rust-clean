@@ -13,7 +13,7 @@ pub enum RuleKind {
 
 /// A broken business rule, with a code that clients can rely on across releases.
 pub trait DomainRule: std::error::Error + Send + Sync + 'static {
-    /// A stable, machine-readable code such as `sales.order_not_draft`.
+    /// A stable, machine-readable code such as `identity.cannot_remove_self`.
     fn code(&self) -> &'static str;
 
     fn kind(&self) -> RuleKind;

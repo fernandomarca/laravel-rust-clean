@@ -153,6 +153,22 @@ Testes de proteção que vale conhecer:
 - [`tests/openapi.rs`](tests/openapi.rs): toda rota `/api` está documentada, e nada além delas.
 - Testes de propriedade (`proptest`) dos value objects em [`core/domain/src/properties.rs`](core/domain/src/properties.rs).
 
+## Começando um projeto novo
+
+O `lrc new` cria um projeto nesta arquitetura com toda a fundação e o contexto `identity`, sem nada
+do exemplo `sales`:
+
+```shell
+cargo install --path cli   # uma vez; coloca o `lrc` no PATH
+lrc new loja               # depois siga os "Next steps"
+```
+
+O projeto é montado a partir deste repositório quando a CLI é compilada: os arquivos listados em
+[`cli/template.manifest`](cli/template.manifest), sem as linhas entre os comentários marcadores de
+exclusão, mais [`cli/templates/project/`](cli/templates/project) (README, glossário e mapa de
+contextos). O build falha se o vocabulário do exemplo vazar, e um teste de ponta a ponta cria um
+projeto, roda formatação, lint e testes nele, o faz crescer com os geradores e roda tudo de novo.
+
 ## Adicionando um módulo
 
 A CLI `lrc`, em [`cli/`](cli), gera código nesta arquitetura ([ADR 0004](docs/adr/0004-project-cli.pt-BR.md)).

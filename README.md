@@ -153,6 +153,22 @@ Guard tests worth knowing:
 - [`tests/openapi.rs`](tests/openapi.rs): every `/api` route is documented, and nothing else is.
 - Property tests (`proptest`) for the value objects in [`core/domain/src/properties.rs`](core/domain/src/properties.rs).
 
+## Starting a new project
+
+`lrc new` creates a project in this architecture with the whole foundation and the `identity`
+context, and none of the `sales` example:
+
+```shell
+cargo install --path cli   # once; puts `lrc` on your PATH
+lrc new shop               # then follow its "Next steps"
+```
+
+The project is assembled from this repository when the CLI is built: the files listed in
+[`cli/template.manifest`](cli/template.manifest), minus the lines between skip marker comments,
+plus [`cli/templates/project/`](cli/templates/project) (its README, glossary and context map). The
+build fails if the example's vocabulary would leak, and an end-to-end test creates a project, runs
+its formatting, lint and test suite, grows it with the generators and runs them again.
+
 ## Adding a module
 
 The `lrc` CLI in [`cli/`](cli) generates code in this architecture ([ADR 0004](docs/adr/0004-project-cli.md)).
