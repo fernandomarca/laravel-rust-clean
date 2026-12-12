@@ -46,4 +46,4 @@ compatível (campos opcionais novos); fora isso, publique a próxima versão ao 
 | `sales.order_placed` | 1 | `order_id`, `customer_id`, `total_minor`, `currency` | broadcast ao cliente (sales) |
 | `sales.order_cancelled` | 1 | `order_id`, `customer_id` | broadcast ao cliente (sales) |
 
-Um contexto novo ganha um módulo em cada crate; `laravel make:module <agregado> --context <contexto>` cria o esqueleto.
+Um contexto novo ganha um módulo em cada crate; `lrc g context <contexto>` (ou `lrc g aggregate <agregado> --context <contexto>`) cria o esqueleto.

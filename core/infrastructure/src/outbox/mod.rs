@@ -158,6 +158,7 @@ async fn deliver(message: &OutboxMessageModel) -> laravel::Result<()> {
     let delivered = match message.event_type.split_once('.') {
         Some(("identity", _)) => crate::identity::deliver(message).await,
         Some(("sales", _)) => crate::sales::deliver(message).await,
+        // lrc:deliver
         _ => Err(laravel::Error::msg(format!(
             "no context delivers `{}`",
             message.event_type

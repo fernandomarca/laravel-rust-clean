@@ -73,7 +73,7 @@ Two bounded contexts show each pattern and each framework feature inside the arc
 | Queued welcome email, audit listeners, WebSocket broadcasts on private channels (Reverb) | [`core/infrastructure/src/identity/`](core/infrastructure/src/identity), [`core/infrastructure/src/sales/`](core/infrastructure/src/sales) |
 | Inertia + React pages (login, users list with search, registration), session login, API tokens | [`resources/js/pages/`](resources/js/pages), [`src/http/handlers/`](src/http/handlers) |
 | OpenAPI 3.1 with `utoipa` + Swagger UI at `/docs` | [`src/http/openapi.rs`](src/http/openapi.rs) |
-| `laravel make:module` scaffolding a new aggregate across every layer | [`src/console/make_module.rs`](src/console/make_module.rs) |
+| The `lrc` CLI generating contexts and aggregates across every layer | [`cli/`](cli) |
 | One container image for the web server, queue worker, scheduler and migrations | [`Dockerfile`](Dockerfile), [`compose.yaml`](compose.yaml) |
 
 ## Requirements
@@ -136,6 +136,7 @@ Errors that are not about one field come back as `{"message": "...", "code": "..
 ```shell
 cargo test -p domain -p application   # the core: milliseconds, no database
 cargo test --workspace                # everything (needs PostgreSQL)
+cargo test -p lrc -- --ignored        # generates into a copy of the project and compiles it
 cargo clippy --workspace --all-targets -- -D warnings
 npm run types:check && npm run check
 ```
@@ -154,14 +155,21 @@ Guard tests worth knowing:
 
 ## Adding a module
 
+The `lrc` CLI in [`cli/`](cli) generates code in this architecture ([ADR 0004](docs/adr/0004-project-cli.md)).
+It only edits files, so it runs instantly, even when the project does not compile:
+
 ```shell
-laravel make:module invoice --context billing
+cargo install --path cli                         # once; puts `lrc` on your PATH
+lrc g aggregate invoice --context billing        # `g` is short for `generate`
+lrc g context shipping                           # a context without aggregates yet
+lrc g aggregate invoice -c billing --dry-run     # list the changes without writing
 ```
 
-This creates the `Invoice` aggregate (id, value object, coded error, event, tests), the
+`lrc g aggregate` creates the `Invoice` aggregate (id, value object, coded error, event, tests), the
 `InvoiceRepository` port, the `CreateInvoice` use case with its test, the Laravel model, repository
-and outbox publisher, a migration and the composition function, and registers the context in each
-crate and in the outbox routing. Then:
+and outbox publisher, a migration and the composition function, and, when the context is new, registers it in each
+crate and in the outbox routing. Generators insert code before marker comments (`// lrc:contexts`,
+`// lrc:deliver`): keep them. Then:
 
 1. `cargo test -p domain -p application`, and `laravel migrate`.
 2. Add a handler calling `use_cases::create_invoice()`, route it, and list it in `ApiDoc`.

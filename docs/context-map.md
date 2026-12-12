@@ -46,4 +46,4 @@ optional fields); otherwise publish the next version beside it.
 | `sales.order_placed` | 1 | `order_id`, `customer_id`, `total_minor`, `currency` | broadcast to the customer (sales) |
 | `sales.order_cancelled` | 1 | `order_id`, `customer_id` | broadcast to the customer (sales) |
 
-A new context gets its own module in each crate; `laravel make:module <aggregate> --context <context>` scaffolds it.
+A new context gets its own module in each crate; `lrc g context <context>` (or `lrc g aggregate <aggregate> --context <context>`) scaffolds it.

@@ -10,7 +10,7 @@ publish = false
 name = "app"
 
 [workspace]
-members = [".", "core/domain", "core/application", "core/infrastructure"]
+members = [".", "core/domain", "core/application", "core/infrastructure", "cli"]
 
 # One version of each shared dependency for every crate in the workspace...
 [workspace.dependencies]

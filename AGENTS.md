@@ -13,6 +13,7 @@ A full-stack Laravel for Rust boilerplate (Inertia + React + TypeScript + Tailwi
 - `src/http/openapi.rs` — The OpenAPI document (`utoipa`) for the `/api` routes, served at `/docs` to signed-in users.
 - `src/config/` — Application configuration structs.
 - `src/console/` — Console commands.
+- `cli/` — The `lrc` CLI (ADR 0004): generates contexts and aggregates by editing files, never depends on the framework. It inserts code before `// lrc:<name>` marker comments; never remove them.
 - `core/domain/src/<context>/` — Aggregates, value objects, domain events and rules; `shared/` is the shared kernel (`DomainRule`, `RuleKind`). Pure Rust: never depends on the framework.
 - `core/application/src/<context>/` — Use cases (`<Action>Command` → `<Action>Output`) and the context's ports; `ports.rs` holds shared ports (`UnitOfWork`, `Clock`, `IdGenerator`, `EventPublisher<E>`); `Actor`, `ApplicationError`, `Page<T>`; the `testing` feature exposes fakes and port contract checks. Never depends on the framework.
 - `core/infrastructure/src/<context>/` — Adapters implementing the ports with `laravel-rust`: `<Name>Model` models and factories, outbox publishers, integration events (`integration.rs`), framework events, jobs, listeners, outbox delivery, and consumers of other contexts' events (`consumers.rs`). `outbox/` stores, relays, retries and prunes events; `inbox/` keeps consumers idempotent; `shared/` holds the unit of work, clock and id generator.
@@ -26,7 +27,7 @@ A full-stack Laravel for Rust boilerplate (Inertia + React + TypeScript + Tailwi
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `cargo run -- <command>` if the `laravel` CLI is not installed
 - Lint Rust: `cargo clippy --workspace --all-targets -- -D warnings`
 - Format Rust: `cargo fmt --all`
-- Scaffold an aggregate: `laravel make:module <aggregate> --context <context>`
+- Scaffold with the `lrc` CLI (`cargo install --path cli`): `lrc g aggregate <aggregate> --context <context>`, `lrc g context <context>`; add `--dry-run` to preview. Its end-to-end test: `cargo test -p lrc -- --ignored`
 - Deliver pending outbox messages: `laravel outbox:relay` (scheduled every minute); resend set-aside ones: `laravel outbox:retry [--id <uuid>]`; delete old delivered ones: `laravel outbox:prune [--days 7]` (scheduled daily)
 - Build the container image: `docker build .` (one image; the command picks the process)
 - Typecheck frontend: `npm run types:check`

@@ -1,0 +1,145 @@
+//! `lrc`: creates and grows projects in the laravel-rust-clean architecture (ADR 0004). It only
+//! edits files, so it is instant and works on a project that does not compile.
+
+mod generate;
+mod names;
+mod plan;
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+
+use crate::names::Names;
+use crate::plan::Plan;
+
+#[derive(Parser)]
+#[command(
+    name = "lrc",
+    version,
+    about = "Grow a laravel-rust-clean project one module at a time"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Generate code in the current project.
+    #[command(visible_alias = "g")]
+    Generate {
+        #[command(subcommand)]
+        what: Generate,
+        /// The project root; found by walking up from the current directory by default.
+        #[arg(long, global = true)]
+        root: Option<PathBuf>,
+        /// List the files that would change, without writing anything.
+        #[arg(long, global = true)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum Generate {
+    /// A bounded context: a module in each core crate and its outbox route.
+    Context {
+        /// Its name in snake case, such as `billing`.
+        name: String,
+    },
+    /// An aggregate with its value object, event, port, use case, adapters, migration and
+    /// composition. Creates the context when it is missing.
+    Aggregate {
+        /// Its name in snake case, such as `invoice`.
+        name: String,
+        /// The bounded context it belongs to, such as `billing`.
+        #[arg(long, short)]
+        context: String,
+        /// The table name; the aggregate's name plus an `s` by default.
+        #[arg(long)]
+        table: Option<String>,
+    },
+}
+
+fn main() -> ExitCode {
+    let Command::Generate { what, root, dry_run } = Cli::parse().command;
+
+    match run(what, root, dry_run) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("error: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(what: Generate, root: Option<PathBuf>, dry_run: bool) -> Result<(), String> {
+    let root = match root {
+        Some(root) => root,
+        None => project_root()?,
+    };
+    let mut plan = Plan::new(root);
+
+    let next_steps = match what {
+        Generate::Context { name } => {
+            let names = Names::new(&name, &name, None)?;
+            generate::context(&mut plan, &names)?;
+            format!("Generated the `{name}` context.")
+        }
+        Generate::Aggregate { name, context, table } => {
+            let names = Names::new(&name, &context, table.as_deref())?;
+            generate::aggregate(&mut plan, &names)?;
+            aggregate_next_steps(&names)
+        }
+    };
+
+    if dry_run {
+        plan.preview();
+        return Ok(());
+    }
+
+    plan.apply()?;
+    println!("\n{next_steps}");
+
+    Ok(())
+}
+
+fn aggregate_next_steps(names: &Names) -> String {
+    let Names {
+        aggregate,
+        pascal,
+        context,
+        table,
+        ..
+    } = names;
+
+    format!(
+        "Generated `{aggregate}` in the `{context}` context.\n\n\
+         Next steps:\n  \
+         1. cargo test -p domain -p application\n  \
+         2. laravel migrate   (creates the `{table}` table)\n  \
+         3. Add a handler in src/http/handlers/api/ calling `use_cases::create_{aggregate}()`,\n     \
+         route it in src/routes/api.rs, and list it in `ApiDoc` (src/http/openapi.rs).\n  \
+         4. Add a contract for `{pascal}Repository` in core/application/src/testing/contract.rs.\n  \
+         5. Add the new terms to docs/glossary.md and the context to docs/context-map.md."
+    )
+}
+
+/// The nearest directory, from the current one up, that holds a laravel-rust-clean project.
+fn project_root() -> Result<PathBuf, String> {
+    let current = std::env::current_dir().map_err(|error| error.to_string())?;
+
+    current
+        .ancestors()
+        .find(|directory| is_project(directory))
+        .map(Path::to_path_buf)
+        .ok_or_else(|| {
+            "not inside a laravel-rust-clean project (no core/domain/src/lib.rs above the current \
+             directory); pass --root"
+                .to_owned()
+        })
+}
+
+fn is_project(directory: &Path) -> bool {
+    directory.join("core/domain/src/lib.rs").is_file()
+}

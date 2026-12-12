@@ -73,7 +73,7 @@ Dois bounded contexts mostram cada padrão e cada recurso do framework dentro da
 | E-mail de boas-vindas em fila, listeners de auditoria, broadcast WebSocket em canais privados (Reverb) | [`core/infrastructure/src/identity/`](core/infrastructure/src/identity), [`core/infrastructure/src/sales/`](core/infrastructure/src/sales) |
 | Páginas Inertia + React (login, lista de usuários com busca, cadastro), login por sessão, tokens de API | [`resources/js/pages/`](resources/js/pages), [`src/http/handlers/`](src/http/handlers) |
 | OpenAPI 3.1 com `utoipa` + Swagger UI em `/docs` | [`src/http/openapi.rs`](src/http/openapi.rs) |
-| `laravel make:module`, que cria o esqueleto de um agregado novo em todas as camadas | [`src/console/make_module.rs`](src/console/make_module.rs) |
+| A CLI `lrc`, que gera contextos e agregados em todas as camadas | [`cli/`](cli) |
 | Uma imagem de container para servidor web, worker da fila, agendador e migrations | [`Dockerfile`](Dockerfile), [`compose.yaml`](compose.yaml) |
 
 ## Requisitos
@@ -136,6 +136,7 @@ exemplo `409 {"code": "conflict.stale_version"}`. Com login feito, navegue pela 
 ```shell
 cargo test -p domain -p application   # o core: milissegundos, sem banco
 cargo test --workspace                # tudo (precisa do PostgreSQL)
+cargo test -p lrc -- --ignored        # gera numa cópia do projeto e a compila
 cargo clippy --workspace --all-targets -- -D warnings
 npm run types:check && npm run check
 ```
@@ -154,14 +155,21 @@ Testes de proteção que vale conhecer:
 
 ## Adicionando um módulo
 
+A CLI `lrc`, em [`cli/`](cli), gera código nesta arquitetura ([ADR 0004](docs/adr/0004-project-cli.pt-BR.md)).
+Ela só edita arquivos, então roda na hora, mesmo quando o projeto não compila:
+
 ```shell
-laravel make:module invoice --context billing
+cargo install --path cli                         # uma vez; coloca o `lrc` no PATH
+lrc g aggregate invoice --context billing        # `g` é o apelido de `generate`
+lrc g context shipping                           # um contexto ainda sem agregados
+lrc g aggregate invoice -c billing --dry-run     # lista as mudanças sem escrever
 ```
 
-Isso cria o agregado `Invoice` (id, value object, erro com código, evento, testes), a porta
+O `lrc g aggregate` cria o agregado `Invoice` (id, value object, erro com código, evento, testes), a porta
 `InvoiceRepository`, o caso de uso `CreateInvoice` com teste, o model, o repositório e o publicador
-no outbox do Laravel, uma migration e a função de composição, e registra o contexto em cada crate e
-no roteamento do outbox. Depois:
+no outbox do Laravel, uma migration e a função de composição e, quando o contexto é novo, o registra em cada
+crate e no roteamento do outbox. Os geradores inserem código antes de comentários marcadores
+(`// lrc:contexts`, `// lrc:deliver`): mantenha-os. Depois:
 
 1. `cargo test -p domain -p application` e `laravel migrate`.
 2. Crie um handler que chame `use_cases::create_invoice()`, a rota, e liste-o no `ApiDoc`.

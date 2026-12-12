@@ -58,6 +58,9 @@ jobs:
             - name: Test everything
               run: cargo test --workspace
 
+            - name: Generated code compiles (lrc end to end)
+              run: cargo test -p lrc -- --ignored
+
     frontend:
         name: Frontend
         runs-on: ubuntu-latest

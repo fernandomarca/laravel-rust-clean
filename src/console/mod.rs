@@ -1,5 +1,4 @@
 mod api_tokens;
-mod make_module;
 mod outbox;
 
 use laravel::schedule::{self, Schedule};

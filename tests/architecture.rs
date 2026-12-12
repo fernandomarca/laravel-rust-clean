@@ -7,7 +7,8 @@ use std::process::Command;
 
 use serde_json::Value;
 
-const FRAMEWORK_FREE: [&str; 2] = ["domain", "application"];
+/// The core, and the CLI that edits projects without compiling them (ADR 0004).
+const FRAMEWORK_FREE: [&str; 3] = ["domain", "application", "lrc"];
 const DOMAIN_DEPENDENCIES: [&str; 3] = ["jiff", "thiserror", "uuid"];
 
 fn root() -> &'static Path {

@@ -1,0 +1,282 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use tempfile::TempDir;
+
+/// The few files the generators edit, with their markers, as in a real project.
+fn project() -> TempDir {
+    let root = tempfile::tempdir().unwrap();
+
+    for (file, contents) in [
+        (
+            "core/domain/src/lib.rs",
+            "pub mod identity;\n// lrc:contexts\npub mod shared;\n",
+        ),
+        (
+            "core/application/src/lib.rs",
+            "pub mod identity;\n// lrc:contexts\npub mod ports;\n",
+        ),
+        (
+            "core/infrastructure/src/lib.rs",
+            "pub mod identity;\npub mod outbox;\n// lrc:contexts\n",
+        ),
+        (
+            "core/infrastructure/src/outbox/mod.rs",
+            "async fn deliver(message: &OutboxMessageModel) -> laravel::Result<()> {\n    match x {\n        Some((\"identity\", _)) => crate::identity::deliver(message).await,\n        // lrc:deliver\n        _ => Err(laravel::Error::msg(format!(\n            \"no context delivers `{}`\",\n            t\n        ))),\n    }\n}\n",
+        ),
+        ("src/use_cases.rs", "type Transaction = LaravelUnitOfWork;\n"),
+    ] {
+        write(root.path(), file, contents);
+    }
+    fs::create_dir_all(root.path().join("database/migrations")).unwrap();
+
+    root
+}
+
+fn lrc(root: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_lrc"))
+        .args(args)
+        .arg("--root")
+        .arg(root)
+        .output()
+        .unwrap()
+}
+
+fn read(root: &Path, file: &str) -> String {
+    fs::read_to_string(root.join(file)).unwrap()
+}
+
+fn write(root: &Path, file: &str, contents: &str) {
+    let path = root.join(file);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, contents).unwrap();
+}
+
+fn stdout(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+fn declares(root: &Path, lib: &str, context: &str) -> usize {
+    read(root, lib)
+        .lines()
+        .filter(|line| line.trim() == format!("pub mod {context};"))
+        .count()
+}
+
+#[test]
+fn a_context_gets_a_module_in_each_crate_and_an_outbox_route() {
+    let project = project();
+    let root = project.path();
+
+    let output = lrc(root, &["g", "context", "billing"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(read(root, "core/domain/src/billing/mod.rs").starts_with("//! Billing"));
+    assert!(read(root, "core/application/src/billing/mod.rs").contains("pub mod ports;"));
+    assert!(root.join("core/application/src/billing/ports.rs").is_file());
+    assert!(read(root, "core/infrastructure/src/billing/mod.rs").contains("pub(crate) async fn deliver"));
+    for krate in ["domain", "application", "infrastructure"] {
+        assert_eq!(
+            declares(root, &format!("core/{krate}/src/lib.rs"), "billing"),
+            1,
+            "{krate}"
+        );
+    }
+
+    let outbox = read(root, "core/infrastructure/src/outbox/mod.rs");
+    let route = outbox
+        .find("Some((\"billing\", _)) => crate::billing::deliver(message).await,")
+        .expect("the outbox routes the context's events");
+    assert!(
+        route < outbox.find("// lrc:deliver").unwrap(),
+        "the route goes before the marker"
+    );
+    assert!(
+        outbox.contains("        Some((\"billing\""),
+        "the route takes the marker's indentation"
+    );
+}
+
+#[test]
+fn an_existing_context_is_refused() {
+    let project = project();
+    lrc(project.path(), &["g", "context", "billing"]);
+
+    let again = lrc(project.path(), &["g", "context", "billing"]);
+
+    assert!(!again.status.success());
+    assert!(stderr(&again).contains("already exists"));
+}
+
+#[test]
+fn an_aggregate_is_generated_in_every_layer_creating_its_context() {
+    let project = project();
+    let root = project.path();
+
+    let output = lrc(root, &["generate", "aggregate", "credit_note", "--context", "billing"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stdout(&output).contains("Generated `credit_note` in the `billing` context."));
+    assert!(read(root, "core/domain/src/billing/credit_note.rs").contains("pub struct CreditNote {"));
+    assert!(read(root, "core/domain/src/billing/mod.rs").contains("pub use credit_note::{"));
+    assert!(
+        read(root, "core/application/src/billing/create_credit_note.rs").contains("pub struct CreateCreditNoteCommand")
+    );
+    assert!(read(root, "core/application/src/billing/ports.rs").contains("pub trait CreditNoteRepository"));
+    assert!(
+        read(root, "core/infrastructure/src/billing/credit_note.rs").contains("#[model(table = \"credit_notes\")]")
+    );
+    assert!(read(root, "src/use_cases.rs").contains("pub fn create_credit_note()"));
+    assert_eq!(declares(root, "core/domain/src/lib.rs", "billing"), 1);
+
+    let migrations: Vec<_> = fs::read_dir(root.join("database/migrations")).unwrap().collect();
+    assert_eq!(migrations.len(), 1);
+}
+
+#[test]
+fn a_second_aggregate_joins_the_existing_context() {
+    let project = project();
+    let root = project.path();
+    lrc(root, &["g", "aggregate", "invoice", "-c", "billing"]);
+
+    let output = lrc(root, &["g", "aggregate", "credit_note", "-c", "billing"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let module = read(root, "core/domain/src/billing/mod.rs");
+    assert!(module.contains("mod invoice;") && module.contains("mod credit_note;"));
+    assert_eq!(declares(root, "core/domain/src/lib.rs", "billing"), 1, "declared once");
+    assert_eq!(
+        read(root, "core/infrastructure/src/outbox/mod.rs")
+            .matches("\"billing\"")
+            .count(),
+        1,
+        "routed once"
+    );
+}
+
+#[test]
+fn an_existing_aggregate_is_never_overwritten() {
+    let project = project();
+    let root = project.path();
+    lrc(root, &["g", "aggregate", "invoice", "-c", "billing"]);
+    let before = read(root, "src/use_cases.rs");
+
+    let again = lrc(root, &["g", "aggregate", "invoice", "-c", "billing"]);
+
+    assert!(!again.status.success());
+    assert!(stderr(&again).contains("already exists"));
+    assert_eq!(read(root, "src/use_cases.rs"), before, "nothing was written");
+}
+
+#[test]
+fn names_must_be_snake_case_and_not_reserved() {
+    let project = project();
+
+    for args in [
+        ["g", "aggregate", "CreditNote", "-c", "billing"],
+        ["g", "aggregate", "invoice", "-c", "shared"],
+        ["g", "aggregate", "invoice_", "-c", "billing"],
+    ] {
+        let output = lrc(project.path(), &args);
+        assert!(!output.status.success(), "{args:?}");
+        assert!(stderr(&output).contains("snake case"), "{args:?}");
+    }
+}
+
+#[test]
+fn a_dry_run_lists_the_changes_and_writes_nothing() {
+    let project = project();
+    let root = project.path();
+
+    let output = lrc(root, &["g", "aggregate", "invoice", "-c", "billing", "--dry-run"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stdout(&output).contains("would create  core/domain/src/billing/invoice.rs"));
+    assert!(stdout(&output).contains("would update  core/domain/src/lib.rs"));
+    assert!(!root.join("core/domain/src/billing").exists());
+}
+
+#[test]
+fn a_missing_marker_stops_the_generator_before_any_write() {
+    let project = project();
+    let root = project.path();
+    write(root, "core/infrastructure/src/outbox/mod.rs", "async fn deliver() {}\n");
+
+    let output = lrc(root, &["g", "context", "billing"]);
+
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("no `// lrc:deliver` marker"));
+    assert!(!root.join("core/domain/src/billing").exists(), "nothing was written");
+}
+
+#[test]
+fn the_project_root_is_found_from_a_subdirectory() {
+    let project = project();
+    let root = project.path();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_lrc"))
+        .args(["g", "context", "billing"])
+        .current_dir(root.join("core/domain"))
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(root.join("core/domain/src/billing/mod.rs").is_file());
+}
+
+/// Generates into a copy of this repository and compiles the result. Slow, so CI runs it apart:
+/// `cargo test -p lrc -- --ignored`.
+#[test]
+#[ignore = "copies the repository and compiles it"]
+fn generated_code_compiles_and_passes_its_tests() {
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let copy = tempfile::tempdir().unwrap();
+    copy_project(workspace, copy.path());
+    let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| workspace.join("target"), PathBuf::from);
+
+    for args in [
+        &["g", "context", "shipping"][..],
+        &["g", "aggregate", "invoice", "-c", "billing"],
+        &["g", "aggregate", "credit_note", "-c", "billing"],
+    ] {
+        let output = lrc(copy.path(), args);
+        assert!(output.status.success(), "{args:?}: {}", stderr(&output));
+    }
+
+    for args in [
+        &["check", "--workspace", "--all-targets"][..],
+        &["test", "-p", "domain", "-p", "application"],
+        &["test", "--test", "architecture"],
+    ] {
+        let status = Command::new(env!("CARGO"))
+            .args(args)
+            .current_dir(copy.path())
+            .env("CARGO_TARGET_DIR", &target)
+            .status()
+            .unwrap();
+        assert!(status.success(), "cargo {args:?} failed on the generated code");
+    }
+}
+
+fn copy_project(from: &Path, to: &Path) {
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name();
+        if ["target", "node_modules", ".git", "storage"].contains(&name.to_str().unwrap_or_default()) {
+            continue;
+        }
+
+        let destination = to.join(&name);
+        if entry.file_type().unwrap().is_dir() {
+            fs::create_dir_all(&destination).unwrap();
+            copy_project(&entry.path(), &destination);
+        } else {
+            fs::copy(entry.path(), destination).unwrap();
+        }
+    }
+}
