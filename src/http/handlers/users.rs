@@ -75,7 +75,7 @@ pub async fn store(
     Authenticated(user): Authenticated<UserModel>,
     Valid(input): Valid<NewUser>,
 ) -> laravel::Result<Redirect> {
-    let registered = use_cases::register_user()
+    let registered = use_cases::identity::register_user()
         .execute(&actor(&user), input.into_command())
         .await
         .or_http()?;
@@ -89,7 +89,7 @@ pub async fn destroy(
     Authenticated(user): Authenticated<UserModel>,
     Params(id): Params<Uuid>,
 ) -> laravel::Result<Redirect> {
-    let removed = use_cases::remove_user()
+    let removed = use_cases::identity::remove_user()
         .execute(&actor(&user), RemoveUserCommand { user_id: id })
         .await
         .or_http()?;
@@ -101,7 +101,7 @@ pub async fn destroy(
 
 /// Runs the list use case and renders its page with the framework's pagination links.
 pub async fn search(user: &UserModel, filters: &UserFilters) -> laravel::Result<Paginator<UserSummary>> {
-    let page = use_cases::list_users()
+    let page = use_cases::identity::list_users()
         .execute(
             &actor(user),
             ListUsersQuery {

@@ -39,7 +39,7 @@ pub async fn store(
     Params(id): Params<Uuid>,
     Valid(input): Valid<VersionCheck>,
 ) -> laravel::Result<Json<OrderOutput>> {
-    let order = use_cases::place_order()
+    let order = use_cases::sales::place_order()
         .execute(
             &actor(&user),
             PlaceOrderCommand {

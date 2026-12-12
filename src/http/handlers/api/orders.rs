@@ -41,7 +41,7 @@ pub struct NewOrder {
     )
 )]
 pub async fn index(Authenticated(user): Authenticated<UserModel>) -> laravel::Result<Json<Paginator<OrderSummary>>> {
-    let page = use_cases::list_orders()
+    let page = use_cases::sales::list_orders()
         .execute(
             &actor(&user),
             ListOrdersQuery {
@@ -73,7 +73,7 @@ pub async fn store(
     Authenticated(user): Authenticated<UserModel>,
     Valid(input): Valid<NewOrder>,
 ) -> laravel::Result<Created<OrderOutput>> {
-    let order = use_cases::create_order()
+    let order = use_cases::sales::create_order()
         .execute(
             &actor(&user),
             CreateOrderCommand {
@@ -104,7 +104,7 @@ pub async fn show(
     Authenticated(user): Authenticated<UserModel>,
     Params(id): Params<Uuid>,
 ) -> laravel::Result<Json<OrderOutput>> {
-    let order = use_cases::get_order()
+    let order = use_cases::sales::get_order()
         .execute(&actor(&user), GetOrderQuery { order_id: id })
         .await
         .or_http()?;

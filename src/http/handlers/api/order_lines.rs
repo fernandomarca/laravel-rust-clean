@@ -46,7 +46,7 @@ pub async fn store(
     Params(id): Params<Uuid>,
     Valid(input): Valid<NewOrderLine>,
 ) -> laravel::Result<Json<OrderOutput>> {
-    let order = use_cases::add_order_line()
+    let order = use_cases::sales::add_order_line()
         .execute(
             &actor(&user),
             AddOrderLineCommand {

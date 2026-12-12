@@ -12,8 +12,8 @@ const COMPOSITION: &str = include_str!("../templates/composition.stub");
 
 const CORE_CRATES: [&str; 3] = ["domain", "application", "infrastructure"];
 
-/// A bounded context: a module in each core crate, declared in its `lib.rs`, and the outbox route
-/// that delivers its events.
+/// A bounded context: a module in each core crate, declared in its `lib.rs`, the outbox route that
+/// delivers its events, and its own composition module in `src/use_cases/`.
 pub fn context(plan: &mut Plan, names: &Names) -> Result<(), String> {
     let Names {
         context,
@@ -47,6 +47,12 @@ pub fn context(plan: &mut Plan, names: &Names) -> Result<(), String> {
              Ok(())\n}}\n"
         ),
     )?;
+
+    plan.create(
+        &format!("src/use_cases/{context}.rs"),
+        format!("//! Composition of the {context} context's use cases.\n"),
+    )?;
+    plan.insert_at_marker("src/use_cases/mod.rs", "contexts", &format!("pub mod {context};"))?;
 
     for krate in CORE_CRATES {
         plan.insert_at_marker(
@@ -117,5 +123,5 @@ pub fn aggregate(plan: &mut Plan, names: &Names) -> Result<(), String> {
         names.render(MIGRATION),
     )?;
 
-    plan.append("src/use_cases.rs", "", &names.render(COMPOSITION))
+    plan.append(&format!("src/use_cases/{context}.rs"), "", &names.render(COMPOSITION))
 }

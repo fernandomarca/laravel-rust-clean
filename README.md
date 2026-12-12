@@ -188,7 +188,7 @@ crate and in the outbox routing. Generators insert code before marker comments (
 `// lrc:deliver`): keep them. Then:
 
 1. `cargo test -p domain -p application`, and `laravel migrate`.
-2. Add a handler calling `use_cases::create_invoice()`, route it, and list it in `ApiDoc`.
+2. Add a handler calling `use_cases::billing::create_invoice()`, route it, and list it in `ApiDoc`.
 3. Add a contract for the new repository in `core/application/src/testing/contract.rs`.
 4. Add the new terms to the [glossary](docs/glossary.md) and the context to the [context map](docs/context-map.md).
 

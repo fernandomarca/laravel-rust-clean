@@ -21,7 +21,7 @@ Um workspace Cargo com três crates em `core/`, mais o crate da aplicação (`sr
 | `core/domain` | Entidades, value objects, eventos e regras de domínio | só bibliotecas puras (`thiserror`, `uuid`, `jiff`) |
 | `core/application` | Casos de uso, portas (traits), `Page<T>`, `Actor` | `domain`, `serde`, `utoipa`, `thiserror`, `tracing`, `uuid`, `jiff` |
 | `core/infrastructure` | Adaptadores das portas com o Laravel; `<Nome>Model`; eventos, jobs e listeners do framework | `application`, `domain`, `laravel-rust` |
-| `src/` (`app`) | Rotas, handlers, Inertia, composição (`use_cases.rs`), tradução de erros (`http/errors.rs`), OpenAPI (`http/openapi.rs`) | todos |
+| `src/` (`app`) | Rotas, handlers, Inertia, composição (`use_cases/`, um módulo por contexto), tradução de erros (`http/errors.rs`), OpenAPI (`http/openapi.rs`) | todos |
 
 Convenções:
 

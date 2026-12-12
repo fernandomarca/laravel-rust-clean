@@ -57,7 +57,7 @@ pub async fn store(
     Authenticated(user): Authenticated<UserModel>,
     Valid(input): Valid<NewUser>,
 ) -> laravel::Result<Created<RegisterUserOutput>> {
-    let registered = use_cases::register_user()
+    let registered = use_cases::identity::register_user()
         .execute(&actor(&user), input.into_command())
         .await
         .or_http()?;
@@ -86,7 +86,7 @@ pub async fn destroy(
     Authenticated(user): Authenticated<UserModel>,
     Params(id): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
-    use_cases::remove_user()
+    use_cases::identity::remove_user()
         .execute(&actor(&user), RemoveUserCommand { user_id: id })
         .await
         .or_http()?;

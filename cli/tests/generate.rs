@@ -25,7 +25,10 @@ fn project() -> TempDir {
             "core/infrastructure/src/outbox/mod.rs",
             "async fn deliver(message: &OutboxMessageModel) -> laravel::Result<()> {\n    match x {\n        Some((\"identity\", _)) => crate::identity::deliver(message).await,\n        // lrc:deliver\n        _ => Err(laravel::Error::msg(format!(\n            \"no context delivers `{}`\",\n            t\n        ))),\n    }\n}\n",
         ),
-        ("src/use_cases.rs", "type Transaction = LaravelUnitOfWork;\n"),
+        (
+            "src/use_cases/mod.rs",
+            "pub mod identity;\n// lrc:contexts\n\ntype Transaction = LaravelUnitOfWork;\n",
+        ),
     ] {
         write(root.path(), file, contents);
     }
@@ -80,6 +83,12 @@ fn a_context_gets_a_module_in_each_crate_and_an_outbox_route() {
     assert!(read(root, "core/application/src/billing/mod.rs").contains("pub mod ports;"));
     assert!(root.join("core/application/src/billing/ports.rs").is_file());
     assert!(read(root, "core/infrastructure/src/billing/mod.rs").contains("pub(crate) async fn deliver"));
+    assert!(read(root, "src/use_cases/billing.rs").starts_with("//! Composition of the billing context"));
+    assert_eq!(
+        declares(root, "src/use_cases/mod.rs", "billing"),
+        1,
+        "the composition module is declared"
+    );
     for krate in ["domain", "application", "infrastructure"] {
         assert_eq!(
             declares(root, &format!("core/{krate}/src/lib.rs"), "billing"),
@@ -131,7 +140,7 @@ fn an_aggregate_is_generated_in_every_layer_creating_its_context() {
     assert!(
         read(root, "core/infrastructure/src/billing/credit_note.rs").contains("#[model(table = \"credit_notes\")]")
     );
-    assert!(read(root, "src/use_cases.rs").contains("pub fn create_credit_note()"));
+    assert!(read(root, "src/use_cases/billing.rs").contains("pub fn create_credit_note()"));
     assert_eq!(declares(root, "core/domain/src/lib.rs", "billing"), 1);
 
     let migrations: Vec<_> = fs::read_dir(root.join("database/migrations")).unwrap().collect();
@@ -164,13 +173,13 @@ fn an_existing_aggregate_is_never_overwritten() {
     let project = project();
     let root = project.path();
     lrc(root, &["g", "aggregate", "invoice", "-c", "billing"]);
-    let before = read(root, "src/use_cases.rs");
+    let before = read(root, "src/use_cases/billing.rs");
 
     let again = lrc(root, &["g", "aggregate", "invoice", "-c", "billing"]);
 
     assert!(!again.status.success());
     assert!(stderr(&again).contains("already exists"));
-    assert_eq!(read(root, "src/use_cases.rs"), before, "nothing was written");
+    assert_eq!(read(root, "src/use_cases/billing.rs"), before, "nothing was written");
 }
 
 #[test]

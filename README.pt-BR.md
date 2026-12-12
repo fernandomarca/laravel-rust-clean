@@ -188,7 +188,7 @@ crate e no roteamento do outbox. Os geradores inserem código antes de comentár
 (`// lrc:contexts`, `// lrc:deliver`): mantenha-os. Depois:
 
 1. `cargo test -p domain -p application` e `laravel migrate`.
-2. Crie um handler que chame `use_cases::create_invoice()`, a rota, e liste-o no `ApiDoc`.
+2. Crie um handler que chame `use_cases::billing::create_invoice()`, a rota, e liste-o no `ApiDoc`.
 3. Crie um contrato para o novo repositório em `core/application/src/testing/contract.rs`.
 4. Acrescente os termos novos ao [glossário](docs/glossary.pt-BR.md) e o contexto ao [context map](docs/context-map.pt-BR.md).
 

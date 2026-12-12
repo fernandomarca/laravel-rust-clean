@@ -8,7 +8,7 @@ A full-stack Laravel for Rust boilerplate (Inertia + React + TypeScript + Tailwi
 - `src/routes/` — Route definitions (`web.rs`, `api.rs`, `channels.rs`).
 - `src/http/handlers/` — Request handlers organized by resource.
 - `src/http/middleware/` — Application middleware (including `HandleInertiaRequests`).
-- `src/use_cases.rs` — Composition root: wires each core use case to its framework adapters.
+- `src/use_cases/` — Composition root, one module per bounded context (`use_cases::<context>::<use_case>()`): wires each core use case to its framework adapters.
 - `src/http/errors.rs` — Translates `ApplicationError` into HTTP responses (`.or_http()`).
 - `src/http/openapi.rs` — The OpenAPI document (`utoipa`) for the `/api` routes, served at `/docs` to signed-in users.
 - `src/config/` — Application configuration structs.

@@ -21,7 +21,7 @@ A Cargo workspace with three crates under `core/`, plus the application crate (`
 | `core/domain` | Entities, value objects, domain events and rules | pure libraries only (`thiserror`, `uuid`, `jiff`) |
 | `core/application` | Use cases, ports (traits), `Page<T>`, `Actor` | `domain`, `serde`, `utoipa`, `thiserror`, `tracing`, `uuid`, `jiff` |
 | `core/infrastructure` | Port adapters built on Laravel; `<Name>Model`; framework events, jobs and listeners | `application`, `domain`, `laravel-rust` |
-| `src/` (`app`) | Routes, handlers, Inertia, composition (`use_cases.rs`), error translation (`http/errors.rs`), OpenAPI (`http/openapi.rs`) | everything |
+| `src/` (`app`) | Routes, handlers, Inertia, composition (`use_cases/`, one module per context), error translation (`http/errors.rs`), OpenAPI (`http/openapi.rs`) | everything |
 
 Conventions:
 

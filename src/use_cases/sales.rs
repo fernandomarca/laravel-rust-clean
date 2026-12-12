@@ -1,44 +1,13 @@
-//! Composition root: wires each core use case to the framework's adapters.
+//! Composition of the sales context's use cases.
 
-use application::identity::{ListUsers, RegisterUser, RemoveUser};
-// lrc:skip:start
 use application::sales::{AddOrderLine, CancelOrder, CreateOrder, GetOrder, ListOrders, PlaceOrder};
-// lrc:skip:end
-use infrastructure::identity::{LaravelPasswordHasher, LaravelUserQueries, LaravelUserRepository, OutboxUserEvents};
-// lrc:skip:start
 use infrastructure::sales::{LaravelOrderQueries, LaravelOrderRepository, LaravelPriceList, OutboxOrderEvents};
-// lrc:skip:end
-use infrastructure::shared::{LaravelIdGenerator, LaravelUnitOfWork};
-// lrc:skip:start
-use infrastructure::shared::LaravelClock;
-// lrc:skip:end
+use infrastructure::shared::{LaravelClock, LaravelIdGenerator, LaravelUnitOfWork};
 
-type Users = LaravelUserRepository;
-// lrc:skip:start
+use super::Transaction;
+
 type Orders = LaravelOrderRepository;
-// lrc:skip:end
-type Transaction = LaravelUnitOfWork;
 
-pub fn register_user() -> RegisterUser<Users, LaravelPasswordHasher, LaravelIdGenerator, OutboxUserEvents, Transaction>
-{
-    RegisterUser::new(
-        LaravelUserRepository,
-        LaravelPasswordHasher,
-        LaravelIdGenerator,
-        OutboxUserEvents,
-        LaravelUnitOfWork,
-    )
-}
-
-pub fn remove_user() -> RemoveUser<Users, OutboxUserEvents, Transaction> {
-    RemoveUser::new(LaravelUserRepository, OutboxUserEvents, LaravelUnitOfWork)
-}
-
-pub fn list_users() -> ListUsers<LaravelUserQueries> {
-    ListUsers::new(LaravelUserQueries)
-}
-
-// lrc:skip:start
 pub fn create_order() -> CreateOrder<Orders, LaravelIdGenerator, OutboxOrderEvents, Transaction> {
     CreateOrder::new(
         LaravelOrderRepository,
@@ -82,4 +51,3 @@ pub fn get_order() -> GetOrder<Orders> {
 pub fn list_orders() -> ListOrders<LaravelOrderQueries> {
     ListOrders::new(LaravelOrderQueries)
 }
-// lrc:skip:end

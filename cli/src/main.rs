@@ -127,7 +127,7 @@ fn aggregate_next_steps(names: &Names) -> String {
          Next steps:\n  \
          1. cargo test -p domain -p application\n  \
          2. laravel migrate   (creates the `{table}` table)\n  \
-         3. Add a handler in src/http/handlers/api/ calling `use_cases::create_{aggregate}()`,\n     \
+         3. Add a handler in src/http/handlers/api/ calling `use_cases::{context}::create_{aggregate}()`,\n     \
          route it in src/routes/api.rs, and list it in `ApiDoc` (src/http/openapi.rs).\n  \
          4. Add a contract for `{pascal}Repository` in core/application/src/testing/contract.rs.\n  \
          5. Add the new terms to docs/glossary.md and the context to docs/context-map.md."
