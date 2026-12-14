@@ -1,5 +1,6 @@
-use application::Page;
-use application::identity::{ListUsersQuery, RegisterUserCommand, RemoveUserCommand, UserSummary};
+use application::identity::{
+    GetUserQuery, ListUsersQuery, RegisterUserCommand, RemoveUserCommand, UpdateUserCommand, UserSummary,
+};
 use infrastructure::identity::UserModel;
 use laravel::hash::Password;
 use laravel::inertia::{self, Page as InertiaPage, props};
@@ -11,6 +12,7 @@ use uuid::Uuid;
 
 use crate::http::actor::actor;
 use crate::http::errors::OrHttp;
+use crate::http::pagination::to_paginator;
 use crate::use_cases;
 
 const PER_PAGE: u64 = 10;
@@ -57,6 +59,37 @@ impl NewUser {
     }
 }
 
+/// A user's new values: all of them, as `PUT` replaces the user. Only admins may change users.
+#[laravel::input]
+#[validate(authenticated)]
+#[derive(ToSchema)]
+pub struct ChangedUser {
+    #[validate(required, max_length(255))]
+    #[schema(max_length = 255)]
+    pub name: String,
+    #[transform(lowercase)]
+    #[validate(required, email, max_length(255))]
+    #[schema(format = Email, max_length = 255)]
+    pub email: String,
+    /// `admin` or `member`.
+    #[validate(required, one_of("admin", "member"))]
+    pub role: String,
+    /// The version the client last saw; omit to skip the check.
+    pub expected_version: Option<u64>,
+}
+
+impl ChangedUser {
+    pub fn into_command(self, user_id: Uuid) -> UpdateUserCommand {
+        UpdateUserCommand {
+            user_id,
+            name: self.name,
+            email: self.email,
+            role: self.role,
+            expected_version: self.expected_version,
+        }
+    }
+}
+
 #[laravel::auth::page(home)]
 pub async fn index(
     Authenticated(user): Authenticated<UserModel>,
@@ -85,12 +118,45 @@ pub async fn store(
     Ok(redirect!(index))
 }
 
+pub async fn edit(
+    Authenticated(user): Authenticated<UserModel>,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<InertiaPage> {
+    let edited = use_cases::identity::get_user()
+        .execute(&actor(&user), GetUserQuery { user_id: id })
+        .await
+        .or_http()?;
+
+    Ok(inertia::render("Users/Edit", props! { user => edited }))
+}
+
+pub async fn update(
+    Authenticated(user): Authenticated<UserModel>,
+    Params(id): Params<Uuid>,
+    Valid(input): Valid<ChangedUser>,
+) -> laravel::Result<Redirect> {
+    let updated = use_cases::identity::update_user()
+        .execute(&actor(&user), input.into_command(id))
+        .await
+        .or_http()?;
+
+    inertia::flash("toast", format!("User {} updated.", updated.name))?;
+
+    Ok(redirect!(index))
+}
+
 pub async fn destroy(
     Authenticated(user): Authenticated<UserModel>,
     Params(id): Params<Uuid>,
 ) -> laravel::Result<Redirect> {
     let removed = use_cases::identity::remove_user()
-        .execute(&actor(&user), RemoveUserCommand { user_id: id })
+        .execute(
+            &actor(&user),
+            RemoveUserCommand {
+                user_id: id,
+                expected_version: None,
+            },
+        )
         .await
         .or_http()?;
 
@@ -114,8 +180,4 @@ pub async fn search(user: &UserModel, filters: &UserFilters) -> laravel::Result<
         .or_http()?;
 
     Ok(to_paginator(page).appends(filters))
-}
-
-pub fn to_paginator<T>(page: Page<T>) -> Paginator<T> {
-    Paginator::new(page.items, page.total, page.per_page, page.current_page)
 }

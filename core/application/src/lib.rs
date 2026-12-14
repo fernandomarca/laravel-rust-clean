@@ -6,10 +6,9 @@ mod pagination;
 pub mod ports;
 
 pub mod identity;
-// lrc:skip:start
+// cleanstack:skip:start
 pub mod sales;
-// lrc:skip:end
-// lrc:contexts
+// cleanstack:skip:end
 
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;

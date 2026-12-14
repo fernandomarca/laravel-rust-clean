@@ -89,7 +89,7 @@ async fn the_spec_describes_bearer_authentication(app: Application) {
         .assert_json_path("components.securitySchemes.bearer.scheme", "bearer")
         .assert_json_path(
             "paths./api/users.post.responses.201.content.application/json.schema.$ref",
-            "#/components/schemas/RegisterUserOutput",
+            "#/components/schemas/UserOutput",
         );
 }
 

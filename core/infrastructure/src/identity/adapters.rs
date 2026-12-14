@@ -1,12 +1,13 @@
+use application::ApplicationError;
 use application::Page;
 use application::identity::ports::{PasswordHasher, UserQueries, UserRepository};
 use application::identity::{ListUsersQuery, UserSummary};
 use application::ports::{EventPublisher, Result};
 use domain::identity::{Email, PasswordHash, Role, User, UserEvent, UserId, UserName};
 use laravel::hash;
-use laravel::model::create;
+use laravel::model::{create, update};
 
-use super::{UserModel, UserRegisteredV1, UserRemovedV1};
+use super::{UserModel, UserRegisteredV1, UserRemovedV1, UserUpdatedV1};
 use crate::outbox;
 use crate::shared::infrastructure;
 
@@ -41,6 +42,35 @@ impl UserRepository for LaravelUserRepository {
         .map_err(infrastructure)?;
 
         Ok(())
+    }
+
+    async fn save(&self, user: &User) -> Result<u64> {
+        let stored = user.version() as i64;
+        let updated = update!(
+            UserModel::query().filter(UserModel::id.eq(user.id().value()) & UserModel::version.eq(stored)) {
+                name: user.name().as_str(),
+                email: user.email().as_str(),
+                role: user.role().as_str(),
+                version: stored + 1,
+            }
+        )
+        .await
+        .map_err(infrastructure)?;
+
+        if updated == 0 {
+            let exists = UserModel::find(user.id().value())
+                .await
+                .map_err(infrastructure)?
+                .is_some();
+
+            return Err(if exists {
+                ApplicationError::Conflict
+            } else {
+                ApplicationError::NotFound
+            });
+        }
+
+        Ok(user.version() + 1)
     }
 
     async fn remove(&self, user: &User) -> Result<()> {
@@ -114,6 +144,13 @@ impl EventPublisher<UserEvent> for OutboxUserEvents {
                     })
                     .await
                 }
+                UserEvent::Updated { user_id, by } => {
+                    outbox::record(&UserUpdatedV1 {
+                        user_id: user_id.value(),
+                        by: by.value(),
+                    })
+                    .await
+                }
                 UserEvent::Removed { user_id, by } => {
                     outbox::record(&UserRemovedV1 {
                         user_id: user_id.value(),
@@ -136,5 +173,6 @@ fn to_domain(model: UserModel) -> Result<User> {
         Email::parse(&model.email)?,
         PasswordHash::new(model.password.into()),
         Role::parse(&model.role)?,
+        model.version as u64,
     ))
 }

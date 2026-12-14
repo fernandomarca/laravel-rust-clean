@@ -58,10 +58,10 @@ jobs:
             - name: Test everything
               run: cargo test --workspace
 
-            # lrc:skip:start
-            - name: lrc end to end (new project and generators)
-              run: cargo test -p lrc -- --ignored
-            # lrc:skip:end
+            # cleanstack:skip:start
+            - name: cleanstack end to end (new project and generators)
+              run: cargo test -p cleanstack -- --ignored
+            # cleanstack:skip:end
 
     frontend:
         name: Frontend

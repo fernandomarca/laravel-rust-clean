@@ -207,3 +207,145 @@ async fn members_cannot_register_or_remove_users(app: Application) {
         .assert_forbidden();
     app.get("/users").acting_as(&member).await.assert_ok();
 }
+
+fn changes(name: &str, email: &str, role: &str, expected_version: Option<u64>) -> serde_json::Value {
+    json!({ "name": name, "email": email, "role": role, "expected_version": expected_version })
+}
+
+#[laravel::test]
+async fn a_user_can_be_shown_and_updated_through_the_api(app: Application) {
+    let admin = admin().await;
+    let jane = create!(UserModel::factory() { name: "Jane Doe", email: "jane@example.com" })
+        .await
+        .unwrap();
+
+    app.get(format!("/api/users/{}", jane.id))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_json_path("email", "jane@example.com")
+        .assert_json_path("version", 1);
+
+    app.put(format!("/api/users/{}", jane.id))
+        .acting_as(&admin)
+        .json(changes("Jane Smith", "Jane.Smith@Example.com", "admin", Some(1)))
+        .await
+        .assert_ok()
+        .assert_json_path("name", "Jane Smith")
+        .assert_json_path("email", "jane.smith@example.com")
+        .assert_json_path("role", "admin")
+        .assert_json_path("version", 2);
+
+    app.assert_database_has(
+        "outbox_messages",
+        json!({ "event_type": "identity.user_updated", "aggregate_id": jane.id }),
+    )
+    .await;
+}
+
+#[laravel::test]
+async fn updates_refuse_stale_versions_taken_emails_members_and_self_demotion(app: Application) {
+    let admin = admin().await;
+    let jane = create!(UserModel::factory() { email: "jane@example.com" })
+        .await
+        .unwrap();
+    let member = create!(UserModel::factory() { email: "member@example.com" })
+        .await
+        .unwrap();
+    let update = |actor: &UserModel, target: &UserModel, body| {
+        app.put(format!("/api/users/{}", target.id)).acting_as(actor).json(body)
+    };
+
+    update(&admin, &jane, changes("Jane", "jane@example.com", "member", Some(7)))
+        .await
+        .assert_status(409)
+        .assert_json_path("code", "conflict.stale_version");
+    update(&admin, &jane, changes("Jane", "member@example.com", "member", None))
+        .await
+        .assert_invalid(&["email"]);
+    update(&member, &jane, changes("Jane", "jane@example.com", "member", None))
+        .await
+        .assert_forbidden();
+    update(&admin, &admin, changes("Admin", "admin@example.test", "member", None))
+        .await
+        .assert_forbidden()
+        .assert_json_path("code", "identity.cannot_demote_self");
+}
+
+#[laravel::test]
+async fn a_removal_may_check_the_version_it_saw(app: Application) {
+    let admin = admin().await;
+    let jane = create!(UserModel::factory() { email: "jane@example.com" })
+        .await
+        .unwrap();
+
+    app.delete(format!("/api/users/{}?expected_version=7", jane.id))
+        .acting_as(&admin)
+        .await
+        .assert_status(409);
+    app.delete(format!("/api/users/{}?expected_version=1", jane.id))
+        .acting_as(&admin)
+        .await
+        .assert_no_content();
+}
+
+#[laravel::test]
+async fn an_admin_edits_a_user_from_the_form(app: Application) {
+    let admin = admin().await;
+    let jane = create!(UserModel::factory() { name: "Jane Doe", email: "jane@example.com" })
+        .await
+        .unwrap();
+
+    app.get(format!("/users/{}/edit", jane.id))
+        .acting_as(&admin)
+        .await
+        .assert_ok();
+
+    app.put(format!("/users/{}", jane.id))
+        .acting_as(&admin)
+        .from(&format!("/users/{}/edit", jane.id))
+        .form([
+            ("name", "Jane Smith"),
+            ("email", "jane.smith@example.com"),
+            ("role", "admin"),
+            ("expected_version", "1"),
+        ])
+        .await
+        .assert_redirect_to("/users");
+
+    app.assert_database_has(
+        "users",
+        json!({ "id": jane.id, "name": "Jane Smith", "role": "admin", "version": 2 }),
+    )
+    .await;
+}
+
+#[laravel::test]
+async fn the_edit_form_refuses_a_stale_version_and_members(app: Application) {
+    let admin = admin().await;
+    let jane = create!(UserModel::factory() { email: "jane@example.com" })
+        .await
+        .unwrap();
+    let member = create!(UserModel::factory() { email: "member@example.com" })
+        .await
+        .unwrap();
+    let form = |version: &'static str| {
+        [
+            ("name", "Jane"),
+            ("email", "jane@example.com"),
+            ("role", "member"),
+            ("expected_version", version),
+        ]
+    };
+
+    app.put(format!("/users/{}", jane.id))
+        .acting_as(&admin)
+        .form(form("7"))
+        .await
+        .assert_status(409);
+    app.put(format!("/users/{}", jane.id))
+        .acting_as(&member)
+        .form(form("1"))
+        .await
+        .assert_forbidden();
+}

@@ -3,9 +3,9 @@
 use proptest::prelude::*;
 
 use crate::identity::Email;
-// lrc:skip:start
+// cleanstack:skip:start
 use crate::sales::{Currency, Money, Quantity, Sku};
-// lrc:skip:end
+// cleanstack:skip:end
 
 proptest! {
     #[test]
@@ -21,7 +21,7 @@ proptest! {
         prop_assert!(Email::parse(&text).is_err());
     }
 
-    // lrc:skip:start
+    // cleanstack:skip:start
     #[test]
     fn money_addition_is_commutative_and_exact(a in 0i64..1_000_000_000, b in 0i64..1_000_000_000) {
         let a = Money::new(a, Currency::Brl).unwrap();
@@ -54,5 +54,5 @@ proptest! {
             Err(_) => prop_assert!(text.len() > Sku::MAX_LENGTH),
         }
     }
-    // lrc:skip:end
+    // cleanstack:skip:end
 }

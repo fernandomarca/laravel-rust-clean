@@ -41,9 +41,10 @@ compatível (campos opcionais novos); fora isso, publique a próxima versão ao 
 | Evento | Versão | Payload | Reações |
 | --- | --- | --- | --- |
 | `identity.user_registered` | 1 | `user_id`, `by` | broadcast e e-mail de boas-vindas (identity) |
+| `identity.user_updated` | 1 | `user_id`, `by` | broadcast (identity) |
 | `identity.user_removed` | 1 | `user_id`, `by` | broadcast (identity); cancela os rascunhos do cliente (consumidor de sales) |
 | `sales.order_drafted` | 1 | `order_id`, `customer_id` | — |
 | `sales.order_placed` | 1 | `order_id`, `customer_id`, `total_minor`, `currency` | broadcast ao cliente (sales) |
 | `sales.order_cancelled` | 1 | `order_id`, `customer_id` | broadcast ao cliente (sales) |
 
-Um contexto novo ganha um módulo em cada crate; `lrc g context <contexto>` (ou `lrc g aggregate <agregado> --context <contexto>`) cria o esqueleto.
+Um contexto novo ganha um módulo em cada crate; `cleanstack g context <contexto>` (ou `cleanstack g aggregate <agregado> --context <contexto>`) cria o esqueleto.

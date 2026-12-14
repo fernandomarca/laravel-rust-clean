@@ -2,9 +2,9 @@ use laravel::db::seeder;
 use laravel::model::create;
 
 use infrastructure::identity::UserModel;
-// lrc:skip:start
+// cleanstack:skip:start
 use infrastructure::sales::PriceModel;
-// lrc:skip:end
+// cleanstack:skip:end
 
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
@@ -16,7 +16,7 @@ pub async fn database() -> laravel::Result<()> {
     })
     .await?;
 
-    // lrc:skip:start
+    // cleanstack:skip:start
     for (sku, currency, unit_price_minor) in [
         ("COFFEE-250G", "BRL", 3_490_i64),
         ("COFFEE-250G", "USD", 899),
@@ -31,7 +31,7 @@ pub async fn database() -> laravel::Result<()> {
         })
         .await?;
     }
-    // lrc:skip:end
+    // cleanstack:skip:end
 
     Ok(())
 }

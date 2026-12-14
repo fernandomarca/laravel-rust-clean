@@ -1,7 +1,7 @@
 //! The OpenAPI document for the `/api` routes, served by `handlers::api_spec` and
 //! `handlers::api_docs`. Every `/api` route must appear in it (`tests/openapi.rs`): the edge's
-//! own operations are here, and each bounded context describes its own in
-//! `handlers::api::<context>::Api`.
+//! own operations are here, and each resource describes its own in an `Api` next to its
+//! handlers (`handlers::api::<context>::<resource>::Api`).
 
 use std::collections::BTreeMap;
 
@@ -11,14 +11,9 @@ use utoipa::{Modify, OpenApi, ToSchema};
 
 use crate::http::handlers::api;
 
-/// The whole `/api` document: the edge's operations, then each context's.
+/// The whole `/api` document: the edge's operations, then each resource's (`http::registry`).
 pub fn document() -> utoipa::openapi::OpenApi {
-    ApiDoc::openapi()
-        .merge_from(api::identity::Api::openapi())
-        // lrc:skip:start
-        .merge_from(api::sales::Api::openapi())
-    // lrc:skip:end
-    // lrc:openapi
+    crate::http::registry::merge_api_docs(ApiDoc::openapi())
 }
 
 /// The operations that belong to no bounded context: the API's version and its tokens.

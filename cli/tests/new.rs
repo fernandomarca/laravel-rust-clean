@@ -4,8 +4,8 @@ use std::process::{Command, Output};
 
 use tempfile::TempDir;
 
-fn lrc(directory: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_lrc"))
+fn cleanstack(directory: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_cleanstack"))
         .args(args)
         .current_dir(directory)
         .output()
@@ -34,7 +34,7 @@ fn files(root: &Path) -> Vec<PathBuf> {
 
 fn new_project(name: &str) -> (TempDir, PathBuf) {
     let parent = tempfile::tempdir().unwrap();
-    let output = lrc(parent.path(), &["new", name]);
+    let output = cleanstack(parent.path(), &["new", name]);
     assert!(output.status.success(), "{}", stderr(&output));
     let root = parent.path().join(name);
 
@@ -50,8 +50,7 @@ fn a_new_project_holds_the_foundation_and_identity_but_not_the_example() {
         "core/domain/src/identity/user.rs",
         "core/infrastructure/src/outbox/mod.rs",
         "core/infrastructure/src/inbox/mod.rs",
-        "src/http/handlers/api/identity/users.rs",
-        "src/routes/api/identity.rs",
+        "src/http/handlers/api/identity/users/routes.rs",
         "tests/architecture.rs",
         "docs/adr/0003-integration-between-contexts.md",
         "Dockerfile",
@@ -62,7 +61,6 @@ fn a_new_project_holds_the_foundation_and_identity_but_not_the_example() {
     for left_out in [
         "core/domain/src/sales",
         "src/http/handlers/api/sales",
-        "src/routes/api/sales.rs",
         "src/use_cases/sales.rs",
         "tests/orders.rs",
         "tests/departed_customers.rs",
@@ -75,7 +73,11 @@ fn a_new_project_holds_the_foundation_and_identity_but_not_the_example() {
 
     for file in files(&root) {
         let Ok(text) = fs::read_to_string(&file) else { continue };
-        assert!(!text.contains("lrc:skip"), "{} keeps a skip marker", file.display());
+        assert!(
+            !text.contains("cleanstack:skip"),
+            "{} keeps a skip marker",
+            file.display()
+        );
     }
 
     assert!(read("Cargo.toml").contains("name = \"demo-shop\""));
@@ -83,19 +85,26 @@ fn a_new_project_holds_the_foundation_and_identity_but_not_the_example() {
         !read("Cargo.toml").contains("\"cli\""),
         "the CLI is not a member of new projects"
     );
-    assert!(!read("Cargo.lock").contains("name = \"lrc\""));
+    assert!(!read("Cargo.lock").contains("name = \"cleanstack\""));
     assert!(read(".env.example").starts_with("APP_NAME=\"Demo Shop\""));
     assert!(read("Dockerfile").contains("target/release/demo-shop"));
     assert!(read("README.md").starts_with("# demo-shop"));
     assert!(
-        read("core/domain/src/lib.rs").contains("// lrc:contexts"),
-        "generator markers stay"
+        read("core/infrastructure/src/registry.rs").contains("Some((\"identity\", _))"),
+        "the outbox registry is written for the new project"
     );
-    assert!(read("core/infrastructure/src/outbox/mod.rs").contains("// lrc:consume"));
-    assert_eq!(
-        read("lrc.toml").lines().last().unwrap(),
-        format!("template = \"{}\"", env!("CARGO_PKG_VERSION"))
-    );
+    assert!(read("src/http/registry.rs").contains("api::identity::users::routes::routes(route);"));
+    for file in files(&root) {
+        let Ok(text) = fs::read_to_string(&file) else { continue };
+        assert!(
+            !text.contains("// cleanstack:"),
+            "{} carries a generator marker",
+            file.display()
+        );
+    }
+    let manifest = read("cleanstack.toml");
+    assert!(manifest.contains(&format!("template = \"{}\"\n", env!("CARGO_PKG_VERSION"))));
+    assert!(manifest.ends_with("framework = \"laravel-rust\"\nlayout = 2\n"));
 }
 
 #[test]
@@ -103,7 +112,7 @@ fn an_existing_directory_is_never_overwritten() {
     let parent = tempfile::tempdir().unwrap();
     fs::create_dir(parent.path().join("shop")).unwrap();
 
-    let output = lrc(parent.path(), &["new", "shop"]);
+    let output = cleanstack(parent.path(), &["new", "shop"]);
 
     assert!(!output.status.success());
     assert!(stderr(&output).contains("already exists"));
@@ -114,7 +123,7 @@ fn names_must_be_valid_package_names() {
     let parent = tempfile::tempdir().unwrap();
 
     for name in ["Shop", "1shop", "shop app"] {
-        let output = lrc(parent.path(), &["new", name]);
+        let output = cleanstack(parent.path(), &["new", name]);
         assert!(!output.status.success(), "{name}");
         assert!(!parent.path().join(name).exists(), "{name}");
     }
@@ -155,13 +164,53 @@ fn a_new_project_passes_its_checks_and_keeps_passing_as_it_grows() {
     cargo(&["test", "--workspace"]);
 
     for args in [
-        &["g", "aggregate", "invoice", "-c", "billing"][..],
+        &[
+            "g",
+            "aggregate",
+            "invoice",
+            "-c",
+            "billing",
+            "number",
+            "total:int",
+            "paid:bool",
+            "due_on:date?",
+            "notes:text?",
+            "customer_id:uuid",
+        ][..],
         &["g", "aggregate", "credit_note", "-c", "billing"],
+        &[
+            "g",
+            "aggregate",
+            "parcel",
+            "-c",
+            "shipping",
+            "--events",
+            "none",
+            "weight:int",
+            "fragile:bool?",
+        ],
         &["g", "resource", "credit_note", "-c", "billing"],
+        &["g", "resource", "invoice", "-c", "billing"],
+        &["g", "resource", "parcel", "-c", "shipping", "--flat", "--inertia"],
         &["g", "use-case", "approve_invoice", "-c", "billing"],
         &["g", "use-case", "find_invoices", "-c", "billing", "--query"],
+        &[
+            "g",
+            "scaffold",
+            "carrier",
+            "-c",
+            "shipping",
+            "name",
+            "code:string?",
+            "active:bool",
+            "--inertia",
+        ],
+        &["g", "event", "invoice_paid", "-c", "billing"],
+        &["g", "event", "invoice_paid", "-c", "billing", "--version", "2"],
+        &["g", "consumer", "shipping", "--on", "billing.invoice_paid"],
+        &["g", "consumer", "shipping", "--on", "identity.user_removed"],
     ] {
-        let output = lrc(&root, args);
+        let output = cleanstack(&root, args);
         assert!(output.status.success(), "{args:?}: {}", stderr(&output));
     }
 

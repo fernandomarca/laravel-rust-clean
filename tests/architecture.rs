@@ -11,9 +11,9 @@ use serde_json::Value;
 const FRAMEWORK_FREE: &[&str] = &[
     "domain",
     "application",
-    // lrc:skip:start
-    "lrc",
-    // lrc:skip:end
+    // cleanstack:skip:start
+    "cleanstack",
+    // cleanstack:skip:end
 ];
 const DOMAIN_DEPENDENCIES: [&str; 3] = ["jiff", "thiserror", "uuid"];
 

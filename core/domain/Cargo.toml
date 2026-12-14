@@ -5,9 +5,9 @@ edition = "2024"
 publish = false
 
 [dependencies]
-# lrc:skip:start
+# cleanstack:skip:start
 jiff.workspace = true
-# lrc:skip:end
+# cleanstack:skip:end
 thiserror.workspace = true
 uuid.workspace = true
 

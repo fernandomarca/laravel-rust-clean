@@ -154,27 +154,12 @@ pub async fn prune(before: Timestamp) -> laravel::Result<u64> {
         .await
 }
 
+/// Hands a message to the context that published it, then to the contexts that follow other
+/// contexts' events. Both lists live in `crate::registry`, which `cleanstack sync` writes.
 async fn deliver(message: &OutboxMessageModel) -> laravel::Result<()> {
-    let delivered = match message.event_type.split_once('.') {
-        Some(("identity", _)) => crate::identity::deliver(message).await,
-        // lrc:skip:start
-        Some(("sales", _)) => crate::sales::deliver(message).await,
-        // lrc:skip:end
-        // lrc:deliver
-        _ => Err(laravel::Error::msg(format!(
-            "no context delivers `{}`",
-            message.event_type
-        ))),
-    };
-    delivered?;
+    crate::registry::deliver(message).await?;
 
-    // Contexts that follow other contexts' events...
-    // lrc:skip:start
-    crate::sales::consume(message).await?;
-    // lrc:skip:end
-    // lrc:consume
-
-    Ok(())
+    crate::registry::consume(message).await
 }
 
 async fn record_failure(mut message: OutboxMessageModel, error: laravel::Error) -> laravel::Result<()> {

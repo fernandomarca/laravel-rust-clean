@@ -37,3 +37,19 @@ impl IntegrationEvent for UserRemovedV1 {
         self.user_id
     }
 }
+
+/// `identity.user_updated`, version 1: a user's name, email or role changed.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct UserUpdatedV1 {
+    pub user_id: Uuid,
+    pub by: Uuid,
+}
+
+impl IntegrationEvent for UserUpdatedV1 {
+    const TYPE: &'static str = "identity.user_updated";
+    const VERSION: i32 = 1;
+
+    fn aggregate_id(&self) -> Uuid {
+        self.user_id
+    }
+}

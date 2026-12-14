@@ -2,10 +2,9 @@
 //! bounded context, so handlers call `use_cases::identity::register_user()`.
 
 pub mod identity;
-// lrc:skip:start
+// cleanstack:skip:start
 pub mod sales;
-// lrc:skip:end
-// lrc:contexts
+// cleanstack:skip:end
 
 /// The unit of work every context's writes run in.
 type Transaction = infrastructure::shared::LaravelUnitOfWork;

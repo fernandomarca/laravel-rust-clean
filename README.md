@@ -35,6 +35,7 @@ flowchart LR
 Read more: [ADR 0001](docs/adr/0001-clean-architecture-core.md) (layers and their cost),
 [ADR 0002](docs/adr/0002-ddd-tactical-patterns.md) (DDD patterns),
 [ADR 0003](docs/adr/0003-integration-between-contexts.md) (integration between contexts),
+[ADR 0005](docs/adr/0005-core-per-context.md) (when to organize the core by context instead),
 [context map](docs/context-map.md) and [glossary](docs/glossary.md).
 
 ## Architecture
@@ -61,7 +62,7 @@ Two bounded contexts show each pattern and each framework feature inside the arc
 | | Where |
 | --- | --- |
 | **`sales` context**: the `Order` aggregate with `OrderLine`s, `Money` in minor units, `Draft → Placed \| Cancelled` | [`core/domain/src/sales/`](core/domain/src/sales) |
-| **`identity` context**: `User` with roles; only admins register or remove users, nobody removes themselves | [`core/domain/src/identity/`](core/domain/src/identity) |
+| **`identity` context**: `User` with roles and the whole CRUD in its own words (register, show, list, update, remove); only admins change users, nobody removes or demotes themselves | [`core/domain/src/identity/`](core/domain/src/identity) |
 | Identities chosen before storage (UUIDv7 via the `IdGenerator` port) | [`core/application/src/ports.rs`](core/application/src/ports.rs) |
 | Optimistic concurrency: `version` on aggregates, `expected_version` in commands, `409` on stale writes | [`core/application/src/sales/`](core/application/src/sales) |
 | Authorization in use cases through an `Actor` | [`core/application/src/actor.rs`](core/application/src/actor.rs) |
@@ -73,7 +74,7 @@ Two bounded contexts show each pattern and each framework feature inside the arc
 | Queued welcome email, audit listeners, WebSocket broadcasts on private channels (Reverb) | [`core/infrastructure/src/identity/`](core/infrastructure/src/identity), [`core/infrastructure/src/sales/`](core/infrastructure/src/sales) |
 | Inertia + React pages (login, users list with search, registration), session login, API tokens | [`resources/js/pages/`](resources/js/pages), [`src/http/handlers/`](src/http/handlers) |
 | OpenAPI 3.1 with `utoipa` + Swagger UI at `/docs`, one part per bounded context | [`src/http/openapi.rs`](src/http/openapi.rs), [`src/http/handlers/api/`](src/http/handlers/api) |
-| The `lrc` CLI generating contexts and aggregates across every layer | [`cli/`](cli) |
+| The `cleanstack` CLI generating contexts and aggregates across every layer | [`cli/`](cli) |
 | One container image for the web server, queue worker, scheduler and migrations | [`Dockerfile`](Dockerfile), [`compose.yaml`](compose.yaml) |
 
 ## Requirements
@@ -136,7 +137,7 @@ Errors that are not about one field come back as `{"message": "...", "code": "..
 ```shell
 cargo test -p domain -p application   # the core: milliseconds, no database
 cargo test --workspace                # everything (needs PostgreSQL)
-cargo test -p lrc -- --ignored        # generates into a copy of the project and compiles it
+cargo test -p cleanstack -- --ignored        # generates into a copy of the project and compiles it
 cargo clippy --workspace --all-targets -- -D warnings
 npm run types:check && npm run check
 ```
@@ -155,46 +156,75 @@ Guard tests worth knowing:
 
 ## Starting a new project
 
-`lrc new` creates a project in this architecture with the whole foundation and the `identity`
+`cleanstack new` creates a project in this architecture with the whole foundation and the `identity`
 context, and none of the `sales` example:
 
 ```shell
-cargo install --path cli   # once; puts `lrc` on your PATH
-lrc new shop               # then follow its "Next steps"
+cargo install --path cli   # once; puts `cleanstack` on your PATH
+cleanstack new shop               # then follow its "Next steps"
 ```
 
 The project is assembled from this repository when the CLI is built: the files listed in
 [`cli/template.manifest`](cli/template.manifest), minus the lines between skip marker comments,
-plus [`cli/templates/project/`](cli/templates/project) (its README, glossary and context map). The
+plus [`cli/templates/laravel-rust/project/`](cli/templates/laravel-rust/project) (its README, glossary and context map). The
 build fails if the example's vocabulary would leak, and an end-to-end test creates a project, runs
 its formatting, lint and test suite, grows it with the generators and runs them again.
 
 ## Adding a module
 
-The `lrc` CLI in [`cli/`](cli) generates code in this architecture ([ADR 0004](docs/adr/0004-project-cli.md)).
+The `cleanstack` CLI in [`cli/`](cli) generates code in this architecture ([ADR 0004](docs/adr/0004-project-cli.md)).
 It only edits files, so it runs instantly, even when the project does not compile:
 
 ```shell
-cargo install --path cli                         # once; puts `lrc` on your PATH
-lrc g aggregate invoice --context billing        # `g` is short for `generate`
-lrc g context shipping                           # a context without aggregates yet
-lrc g aggregate invoice -c billing --dry-run     # list the changes without writing
-lrc g resource invoice -c billing                # POST/GET /api/invoices: handlers, routes, OpenAPI, test
-lrc g use-case approve_invoice -c billing        # a use case skeleton (`--query` for a read)
+cargo install --path cli                         # once; puts `cleanstack` on your PATH
+cleanstack g scaffold invoice -c billing number total:int due_on:date?  # the whole CRUD, from the domain to /api/invoices
+cleanstack g scaffold invoice -c billing number --inertia  # also its pages: list, create, edit, delete
+cleanstack g scaffold invoice -c billing --dry-run      # list the changes without writing
+cleanstack g aggregate invoice -c billing number        # only the core: domain, use cases, adapters, migration
+cleanstack g resource invoice -c billing                # only the /api unit of an existing aggregate (`--inertia` for pages)
+cleanstack g context shipping                           # a context without aggregates yet
+cleanstack g use-case approve_invoice -c billing        # a use case skeleton (`--query` for a read)
+cleanstack g event invoice_paid -c billing              # a versioned integration event (`--version 2` beside v1)
+cleanstack g consumer shipping --on billing.invoice_paid  # shipping reacts to billing's event, once per message
+cleanstack upgrade                                      # what changed since the project's layout (cleanstack.toml)
+cleanstack completions fish > ~/.config/fish/completions/cleanstack.fish  # or bash, zsh, elvish, powershell
 ```
 
-`lrc g aggregate` creates the `Invoice` aggregate (id, value object, coded error, event, tests), the
-`InvoiceRepository` port, the `CreateInvoice` use case with its test, the Laravel model, repository
-and outbox publisher, a migration and the composition function, and, when the context is new, registers it in each
-crate and in the outbox routing. Generators insert code before marker comments (`// lrc:contexts`,
-`// lrc:deliver`): keep them. Then:
+Fields are `name:type`, with the types `string` (1 to 255 characters, the default), `text`, `int`,
+`bool`, `date` and `uuid` (another aggregate's id), and `?` for an optional one (quote it in zsh:
+`'due_on:date?'`); in a terminal, the CLI asks for them when none are given, and a script gets a
+single `name:string`. `cleanstack g scaffold` (or `g aggregate`, then `g resource`) gives the `Invoice`
+aggregate a whole CRUD:
 
-1. `cargo test -p domain -p application`, and `laravel migrate`.
-2. `lrc g resource invoice -c billing` exposes it: `store` and `show` handlers in
-   `src/http/handlers/api/billing/`, their routes in `src/routes/api/billing.rs`, the context's part of
-   the OpenAPI document, a `GetInvoice` use case and a feature test.
-3. Add a contract for the new repository in `core/application/src/testing/contract.rs`.
-4. Add the new terms to the [glossary](docs/glossary.md) and the context to the [context map](docs/context-map.md).
+- **Domain:** id, a value object per `string` field, an `InvoiceDetails` struct with every field,
+  coded errors, `create`, `update` and `remove`, with their events.
+- **Application:** `CreateInvoice`, `GetInvoice`, `ListInvoices`, `UpdateInvoice` and `DeleteInvoice`
+  (writes check `expected_version`), the `InvoiceRepository` and `InvoiceQueries` ports, and an
+  in-memory fake their tests share.
+- **Infrastructure:** the model, repository and queries, and the outbox publisher with versioned
+  `invoice_created`, `invoice_updated` and `invoice_removed` events (or none, with `--events none`).
+- **Edge:** a migration, the composition, and the `/api/invoices` unit (`index`, `store`, `show`,
+  `update`, `destroy`, with OpenAPI), plus a feature test of the whole cycle (`--flat` puts the unit in
+  `api/invoices/` instead of `api/billing/invoices/`).
+- **Pages**, with `--inertia`: a unit in `src/http/handlers/web/` at `/invoices`, the React pages in
+  `resources/js/pages/Billing/Invoices/`, and their test.
+
+The generated names (`create_`, `get_`, `list_`, `update_`, `delete_`) are placeholders for a model
+that has no language yet. As it gains one, rename them to the context's own verbs, as `identity` does
+with `register_user` and `remove_user`: `create_invoice` may become `issue_invoice`, and
+`delete_invoice` may become `void_invoice`. Published event types keep their names: they are a contract.
+
+`cleanstack g event` appends an event to the context's `integration.rs`; `cleanstack g consumer` writes one file in
+the reacting context's `consumers/` that reads the payload with its own type and runs an idempotent
+job, plus its test. Generators never edit code you wrote: they create files, declare modules, append
+to the end of a file, and rewrite what the CLI owns (`core/infrastructure/src/registry.rs`,
+`src/http/registry.rs`, and each `consumers/mod.rs`). After adding, renaming or removing files by
+hand, run `cleanstack sync`. They also add rows to the [glossary](docs/glossary.md) and the
+[context map](docs/context-map.md), in both languages. Then:
+
+1. `laravel migrate`, and `cargo test --workspace`.
+2. Add a contract for the new repository in `core/application/src/testing/contract.rs`.
+3. Describe the new terms and events in the rows waiting for them in the glossary and the context map.
 
 Not every module needs this. Simple CRUD and admin screens may use the framework directly (see
 ADR 0001, "When to use it").

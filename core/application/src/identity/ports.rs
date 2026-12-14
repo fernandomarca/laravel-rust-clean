@@ -13,6 +13,10 @@ pub trait UserRepository: Send + Sync {
 
     fn add(&self, user: &User) -> impl Future<Output = Result<()>> + Send;
 
+    /// Stores changes only if nobody saved the user since it was loaded (`user.version()`), and
+    /// returns the new version: `ApplicationError::Conflict` otherwise, `NotFound` when it is gone.
+    fn save(&self, user: &User) -> impl Future<Output = Result<u64>> + Send;
+
     fn remove(&self, user: &User) -> impl Future<Output = Result<()>> + Send;
 }
 

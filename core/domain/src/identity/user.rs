@@ -117,6 +117,7 @@ impl Role {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UserEvent {
     Registered { user_id: UserId, by: UserId },
+    Updated { user_id: UserId, by: UserId },
     Removed { user_id: UserId, by: UserId },
 }
 
@@ -130,6 +131,8 @@ pub enum UserError {
     InvalidRole,
     #[error("Users cannot remove themselves.")]
     CannotRemoveSelf,
+    #[error("Admins cannot take away their own admin role.")]
+    CannotDemoteSelf,
 }
 
 impl DomainRule for UserError {
@@ -139,6 +142,7 @@ impl DomainRule for UserError {
             Self::InvalidEmail => "identity.invalid_email",
             Self::InvalidRole => "identity.invalid_role",
             Self::CannotRemoveSelf => "identity.cannot_remove_self",
+            Self::CannotDemoteSelf => "identity.cannot_demote_self",
         }
     }
 
@@ -147,12 +151,14 @@ impl DomainRule for UserError {
             Self::InvalidName => RuleKind::InvalidInput { field: "name" },
             Self::InvalidEmail => RuleKind::InvalidInput { field: "email" },
             Self::InvalidRole => RuleKind::InvalidInput { field: "role" },
-            Self::CannotRemoveSelf => RuleKind::Forbidden,
+            Self::CannotRemoveSelf | Self::CannotDemoteSelf => RuleKind::Forbidden,
         }
     }
 }
 
 /// The user aggregate. Its identity is chosen before it is stored, so a `User` is always complete.
+///
+/// `version` counts the stored changes; repositories use it to refuse stale writes.
 #[derive(Debug)]
 pub struct User {
     id: UserId,
@@ -160,6 +166,7 @@ pub struct User {
     email: Email,
     password: PasswordHash,
     role: Role,
+    version: u64,
     events: Vec<UserEvent>,
 }
 
@@ -171,19 +178,36 @@ impl User {
             email,
             password,
             role,
+            version: 0,
             events: vec![UserEvent::Registered { user_id: id, by }],
         }
     }
 
-    pub fn restore(id: UserId, name: UserName, email: Email, password: PasswordHash, role: Role) -> Self {
+    pub fn restore(id: UserId, name: UserName, email: Email, password: PasswordHash, role: Role, version: u64) -> Self {
         Self {
             id,
             name,
             email,
             password,
             role,
+            version,
             events: Vec::new(),
         }
+    }
+
+    /// Changes the user's name, email and role, as `by` asks. An admin never takes away their own
+    /// admin role, so the last admin cannot lock everyone out by mistake.
+    pub fn update(&mut self, name: UserName, email: Email, role: Role, by: UserId) -> Result<(), UserError> {
+        if self.id == by && self.role == Role::Admin && role != Role::Admin {
+            return Err(UserError::CannotDemoteSelf);
+        }
+
+        self.name = name;
+        self.email = email;
+        self.role = role;
+        self.events.push(UserEvent::Updated { user_id: self.id, by });
+
+        Ok(())
     }
 
     pub fn remove(&mut self, by: UserId) -> Result<(), UserError> {
@@ -219,6 +243,10 @@ impl User {
     pub fn role(&self) -> Role {
         self.role
     }
+
+    pub fn version(&self) -> u64 {
+        self.version
+    }
 }
 
 #[cfg(test)]
@@ -236,6 +264,18 @@ mod tests {
             Email::parse("jane@example.com").unwrap(),
             PasswordHash::new("hash".into()),
             Role::Member,
+            1,
+        )
+    }
+
+    fn admin(user_id: UserId) -> User {
+        User::restore(
+            user_id,
+            UserName::parse("Ada Admin").unwrap(),
+            Email::parse("ada@example.com").unwrap(),
+            PasswordHash::new("hash".into()),
+            Role::Admin,
+            1,
         )
     }
 
@@ -300,8 +340,62 @@ mod tests {
     }
 
     #[test]
+    fn an_update_is_announced_with_who_made_it() {
+        let mut user = user(id(7));
+
+        user.update(
+            UserName::parse("Jane Smith").unwrap(),
+            Email::parse("jane.smith@example.com").unwrap(),
+            Role::Admin,
+            id(1),
+        )
+        .unwrap();
+
+        assert_eq!((user.name().as_str(), user.role()), ("Jane Smith", Role::Admin));
+        assert_eq!(
+            user.pull_events(),
+            [UserEvent::Updated {
+                user_id: id(7),
+                by: id(1)
+            }]
+        );
+    }
+
+    #[test]
+    fn admins_cannot_take_away_their_own_admin_role() {
+        let mut ada = admin(id(7));
+        let same = |ada: &mut User, role| {
+            ada.update(
+                UserName::parse("Ada").unwrap(),
+                Email::parse("ada@example.com").unwrap(),
+                role,
+                id(7),
+            )
+        };
+
+        assert_eq!(same(&mut ada, Role::Member), Err(UserError::CannotDemoteSelf));
+        assert_eq!(ada.role(), Role::Admin, "nothing changed");
+        assert!(same(&mut ada, Role::Admin).is_ok(), "they may still change their name");
+
+        let mut other = admin(id(8));
+        assert!(
+            other
+                .update(
+                    UserName::parse("Ada").unwrap(),
+                    Email::parse("ada@example.com").unwrap(),
+                    Role::Member,
+                    id(7)
+                )
+                .is_ok(),
+            "another admin may demote them"
+        );
+    }
+
+    #[test]
     fn broken_rules_have_stable_codes() {
         assert_eq!(UserError::CannotRemoveSelf.code(), "identity.cannot_remove_self");
+        assert_eq!(UserError::CannotDemoteSelf.code(), "identity.cannot_demote_self");
+        assert_eq!(UserError::CannotDemoteSelf.kind(), RuleKind::Forbidden);
         assert_eq!(
             UserError::InvalidEmail.kind(),
             RuleKind::InvalidInput { field: "email" }

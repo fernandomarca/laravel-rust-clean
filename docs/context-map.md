@@ -41,9 +41,10 @@ optional fields); otherwise publish the next version beside it.
 | Event | Version | Payload | Reactions |
 | --- | --- | --- | --- |
 | `identity.user_registered` | 1 | `user_id`, `by` | broadcast and welcome email (identity) |
+| `identity.user_updated` | 1 | `user_id`, `by` | broadcast (identity) |
 | `identity.user_removed` | 1 | `user_id`, `by` | broadcast (identity); cancel the customer's drafts (sales consumer) |
 | `sales.order_drafted` | 1 | `order_id`, `customer_id` | — |
 | `sales.order_placed` | 1 | `order_id`, `customer_id`, `total_minor`, `currency` | broadcast to the customer (sales) |
 | `sales.order_cancelled` | 1 | `order_id`, `customer_id` | broadcast to the customer (sales) |
 
-A new context gets its own module in each crate; `lrc g context <context>` (or `lrc g aggregate <aggregate> --context <context>`) scaffolds it.
+A new context gets its own module in each crate; `cleanstack g context <context>` (or `cleanstack g aggregate <aggregate> --context <context>`) scaffolds it.

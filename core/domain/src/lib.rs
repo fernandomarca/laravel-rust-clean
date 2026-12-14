@@ -2,10 +2,9 @@
 //! context. Contexts never import each other; they share only `shared`.
 
 pub mod identity;
-// lrc:skip:start
+// cleanstack:skip:start
 pub mod sales;
-// lrc:skip:end
-// lrc:contexts
+// cleanstack:skip:end
 pub mod shared;
 
 #[cfg(test)]

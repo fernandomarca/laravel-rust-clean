@@ -35,6 +35,7 @@ flowchart LR
 Saiba mais: [ADR 0001](docs/adr/0001-clean-architecture-core.pt-BR.md) (camadas e custo),
 [ADR 0002](docs/adr/0002-ddd-tactical-patterns.pt-BR.md) (padrões de DDD),
 [ADR 0003](docs/adr/0003-integration-between-contexts.pt-BR.md) (integração entre contextos),
+[ADR 0005](docs/adr/0005-core-per-context.pt-BR.md) (quando organizar o núcleo por contexto),
 [context map](docs/context-map.pt-BR.md) e [glossário](docs/glossary.pt-BR.md).
 
 ## Arquitetura
@@ -61,7 +62,7 @@ Dois bounded contexts mostram cada padrão e cada recurso do framework dentro da
 | | Onde |
 | --- | --- |
 | **Contexto `sales`**: o agregado `Order` com `OrderLine`s, `Money` em centavos, `Draft → Placed \| Cancelled` | [`core/domain/src/sales/`](core/domain/src/sales) |
-| **Contexto `identity`**: `User` com papéis; só admins cadastram ou removem usuários, ninguém remove a si mesmo | [`core/domain/src/identity/`](core/domain/src/identity) |
+| **Contexto `identity`**: `User` com papéis e o CRUD inteiro na sua própria linguagem (cadastrar, consultar, listar, atualizar, remover); só admins alteram usuários, ninguém remove nem rebaixa a si mesmo | [`core/domain/src/identity/`](core/domain/src/identity) |
 | Identidade escolhida antes de gravar (UUIDv7 pela porta `IdGenerator`) | [`core/application/src/ports.rs`](core/application/src/ports.rs) |
 | Concorrência otimista: `version` nos agregados, `expected_version` nos comandos, `409` em escrita desatualizada | [`core/application/src/sales/`](core/application/src/sales) |
 | Autorização nos casos de uso por meio de um `Actor` | [`core/application/src/actor.rs`](core/application/src/actor.rs) |
@@ -73,7 +74,7 @@ Dois bounded contexts mostram cada padrão e cada recurso do framework dentro da
 | E-mail de boas-vindas em fila, listeners de auditoria, broadcast WebSocket em canais privados (Reverb) | [`core/infrastructure/src/identity/`](core/infrastructure/src/identity), [`core/infrastructure/src/sales/`](core/infrastructure/src/sales) |
 | Páginas Inertia + React (login, lista de usuários com busca, cadastro), login por sessão, tokens de API | [`resources/js/pages/`](resources/js/pages), [`src/http/handlers/`](src/http/handlers) |
 | OpenAPI 3.1 com `utoipa` + Swagger UI em `/docs`, uma parte por bounded context | [`src/http/openapi.rs`](src/http/openapi.rs), [`src/http/handlers/api/`](src/http/handlers/api) |
-| A CLI `lrc`, que gera contextos e agregados em todas as camadas | [`cli/`](cli) |
+| A CLI `cleanstack`, que gera contextos e agregados em todas as camadas | [`cli/`](cli) |
 | Uma imagem de container para servidor web, worker da fila, agendador e migrations | [`Dockerfile`](Dockerfile), [`compose.yaml`](compose.yaml) |
 
 ## Requisitos
@@ -136,7 +137,7 @@ exemplo `409 {"code": "conflict.stale_version"}`. Com login feito, navegue pela 
 ```shell
 cargo test -p domain -p application   # o core: milissegundos, sem banco
 cargo test --workspace                # tudo (precisa do PostgreSQL)
-cargo test -p lrc -- --ignored        # gera numa cópia do projeto e a compila
+cargo test -p cleanstack -- --ignored        # gera numa cópia do projeto e a compila
 cargo clippy --workspace --all-targets -- -D warnings
 npm run types:check && npm run check
 ```
@@ -155,46 +156,78 @@ Testes de proteção que vale conhecer:
 
 ## Começando um projeto novo
 
-O `lrc new` cria um projeto nesta arquitetura com toda a fundação e o contexto `identity`, sem nada
+O `cleanstack new` cria um projeto nesta arquitetura com toda a fundação e o contexto `identity`, sem nada
 do exemplo `sales`:
 
 ```shell
-cargo install --path cli   # uma vez; coloca o `lrc` no PATH
-lrc new loja               # depois siga os "Next steps"
+cargo install --path cli   # uma vez; coloca o `cleanstack` no PATH
+cleanstack new loja               # depois siga os "Next steps"
 ```
 
 O projeto é montado a partir deste repositório quando a CLI é compilada: os arquivos listados em
 [`cli/template.manifest`](cli/template.manifest), sem as linhas entre os comentários marcadores de
-exclusão, mais [`cli/templates/project/`](cli/templates/project) (README, glossário e mapa de
+exclusão, mais [`cli/templates/laravel-rust/project/`](cli/templates/laravel-rust/project) (README, glossário e mapa de
 contextos). O build falha se o vocabulário do exemplo vazar, e um teste de ponta a ponta cria um
 projeto, roda formatação, lint e testes nele, o faz crescer com os geradores e roda tudo de novo.
 
 ## Adicionando um módulo
 
-A CLI `lrc`, em [`cli/`](cli), gera código nesta arquitetura ([ADR 0004](docs/adr/0004-project-cli.pt-BR.md)).
+A CLI `cleanstack`, em [`cli/`](cli), gera código nesta arquitetura ([ADR 0004](docs/adr/0004-project-cli.pt-BR.md)).
 Ela só edita arquivos, então roda na hora, mesmo quando o projeto não compila:
 
 ```shell
-cargo install --path cli                         # uma vez; coloca o `lrc` no PATH
-lrc g aggregate invoice --context billing        # `g` é o apelido de `generate`
-lrc g context shipping                           # um contexto ainda sem agregados
-lrc g aggregate invoice -c billing --dry-run     # lista as mudanças sem escrever
-lrc g resource invoice -c billing                # POST/GET /api/invoices: handlers, rotas, OpenAPI, teste
-lrc g use-case approve_invoice -c billing        # esqueleto de caso de uso (`--query` para leitura)
+cargo install --path cli                         # uma vez; coloca o `cleanstack` no PATH
+cleanstack g scaffold invoice -c billing number total:int due_on:date?  # o CRUD inteiro, do domínio até /api/invoices
+cleanstack g scaffold invoice -c billing number --inertia  # e também as páginas: listar, criar, editar, apagar
+cleanstack g scaffold invoice -c billing --dry-run      # lista as mudanças sem escrever
+cleanstack g aggregate invoice -c billing number        # só o núcleo: domínio, casos de uso, adaptadores, migration
+cleanstack g resource invoice -c billing                # só a unidade /api de um agregado que já existe (`--inertia` para as páginas)
+cleanstack g context shipping                           # um contexto ainda sem agregados
+cleanstack g use-case approve_invoice -c billing        # esqueleto de caso de uso (`--query` para leitura)
+cleanstack g event invoice_paid -c billing              # um evento de integração versionado (`--version 2` ao lado da v1)
+cleanstack g consumer shipping --on billing.invoice_paid  # shipping reage ao evento de billing, uma vez por mensagem
+cleanstack upgrade                                      # o que mudou desde o layout do projeto (cleanstack.toml)
+cleanstack completions fish > ~/.config/fish/completions/cleanstack.fish  # ou bash, zsh, elvish, powershell
 ```
 
-O `lrc g aggregate` cria o agregado `Invoice` (id, value object, erro com código, evento, testes), a porta
-`InvoiceRepository`, o caso de uso `CreateInvoice` com teste, o model, o repositório e o publicador
-no outbox do Laravel, uma migration e a função de composição e, quando o contexto é novo, o registra em cada
-crate e no roteamento do outbox. Os geradores inserem código antes de comentários marcadores
-(`// lrc:contexts`, `// lrc:deliver`): mantenha-os. Depois:
+Os campos são `nome:tipo`, com os tipos `string` (de 1 a 255 caracteres, o padrão), `text`, `int`,
+`bool`, `date` e `uuid` (o id de outro agregado), e `?` para um opcional (no zsh, entre aspas:
+`'due_on:date?'`); num terminal, a CLI pergunta por eles quando nenhum é dado, e um script recebe um
+único `name:string`. O `cleanstack g scaffold` (ou `g aggregate` e depois `g resource`) dá ao agregado
+`Invoice` um CRUD inteiro:
 
-1. `cargo test -p domain -p application` e `laravel migrate`.
-2. `lrc g resource invoice -c billing` o expõe: handlers `store` e `show` em
-   `src/http/handlers/api/billing/`, as rotas em `src/routes/api/billing.rs`, a parte do contexto no
-   documento OpenAPI, um caso de uso `GetInvoice` e um teste de feature.
-3. Crie um contrato para o novo repositório em `core/application/src/testing/contract.rs`.
-4. Acrescente os termos novos ao [glossário](docs/glossary.pt-BR.md) e o contexto ao [context map](docs/context-map.pt-BR.md).
+- **Domínio:** id, um value object por campo `string`, uma struct `InvoiceDetails` com todos os
+  campos, erros com código, `create`, `update` e `remove`, com seus eventos.
+- **Aplicação:** `CreateInvoice`, `GetInvoice`, `ListInvoices`, `UpdateInvoice` e `DeleteInvoice` (as
+  escritas conferem `expected_version`), as portas `InvoiceRepository` e `InvoiceQueries`, e um fake em
+  memória compartilhado pelos testes.
+- **Infraestrutura:** o model, o repositório e as consultas, e o publicador no outbox com os eventos
+  versionados `invoice_created`, `invoice_updated` e `invoice_removed` (ou nenhum, com `--events none`).
+- **Borda:** uma migration, a composição e a unidade `/api/invoices` (`index`, `store`, `show`,
+  `update`, `destroy`, com OpenAPI), mais um teste de feature do ciclo inteiro (`--flat` põe a unidade
+  em `api/invoices/` em vez de `api/billing/invoices/`).
+- **Páginas**, com `--inertia`: uma unidade em `src/http/handlers/web/` em `/invoices`, as páginas
+  React em `resources/js/pages/Billing/Invoices/` e o teste delas.
+
+Os nomes gerados (`create_`, `get_`, `list_`, `update_`, `delete_`) são provisórios, para um modelo
+que ainda não tem linguagem própria. Quando ele ganhar uma, renomeie-os com os verbos do contexto,
+como o `identity` faz com `register_user` e `remove_user`: `create_invoice` pode virar
+`issue_invoice`, e `delete_invoice` pode virar `void_invoice`. Os tipos de evento publicados mantêm o
+nome: são contrato.
+
+O `cleanstack g event` acrescenta um evento no `integration.rs` do contexto; o `cleanstack g consumer` escreve um
+arquivo em `consumers/` do contexto que reage, que lê o payload com um tipo próprio e roda um job
+idempotente, mais o teste dele. Os geradores nunca editam o código que você escreveu: criam arquivos,
+declaram módulos, acrescentam no fim de um arquivo e reescrevem o que pertence à CLI
+(`core/infrastructure/src/registry.rs`, `src/http/registry.rs` e cada `consumers/mod.rs`). Depois de
+criar, renomear ou apagar arquivos à mão, rode `cleanstack sync`. Eles também acrescentam linhas ao
+[glossário](docs/glossary.pt-BR.md) e ao [context map](docs/context-map.pt-BR.md), nos dois idiomas.
+Depois:
+
+1. `laravel migrate` e `cargo test --workspace`.
+2. Crie um contrato para o novo repositório em `core/application/src/testing/contract.rs`.
+3. Descreva os termos e eventos novos nas linhas que esperam por eles no glossário e no mapa de
+   contextos.
 
 Nem todo módulo precisa disso. Cadastros simples e telas administrativas podem usar o framework
 diretamente (veja a ADR 0001, "Quando usar").

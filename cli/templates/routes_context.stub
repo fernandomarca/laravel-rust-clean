@@ -1,9 +1,0 @@
-//! The {{context}} context's `/api` routes, registered inside the authenticated group.
-
-use laravel::prelude::*;
-
-use crate::http::handlers::api::{{context}};
-
-pub fn routes(route: &mut Router) {
-    // lrc:routes
-}

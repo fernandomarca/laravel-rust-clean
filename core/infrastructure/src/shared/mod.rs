@@ -1,5 +1,5 @@
 use application::ApplicationError;
-use application::ports::{BoxFuture, Clock, IdGenerator, Result, UnitOfWork};
+use application::ports::{BoxFuture, Clock, EventPublisher, IdGenerator, Result, UnitOfWork};
 use laravel::time::Timestamp;
 use laravel::{db, str};
 use uuid::Uuid;
@@ -80,4 +80,15 @@ pub fn into_laravel(error: ApplicationError) -> laravel::Error {
     }
 
     laravel::Error::msg(format!("{} ({})", error, error.code()))
+}
+
+/// Drops every event: for aggregates whose events nobody needs yet. The use case still publishes
+/// through its `EventPublisher` port, so switching to an outbox publisher later changes only the
+/// composition.
+pub struct DiscardEvents;
+
+impl<E: Send + 'static> EventPublisher<E> for DiscardEvents {
+    async fn publish(&self, _events: Vec<E>) -> Result<()> {
+        Ok(())
+    }
 }

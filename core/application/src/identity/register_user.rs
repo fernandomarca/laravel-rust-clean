@@ -1,8 +1,6 @@
 use domain::identity::{Email, Role, User, UserEvent, UserId, UserName};
-use serde::Serialize;
-use utoipa::ToSchema;
-use uuid::Uuid;
 
+use super::UserOutput;
 use super::ports::{PasswordHasher, UserRepository};
 use crate::ports::{EventPublisher, IdGenerator, UnitOfWork};
 use crate::{Actor, ApplicationError};
@@ -13,27 +11,6 @@ pub struct RegisterUserCommand {
     pub password: String,
     /// `admin` or `member`; members by default.
     pub role: Option<String>,
-}
-
-/// The user just registered.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
-pub struct RegisterUserOutput {
-    pub id: Uuid,
-    pub name: String,
-    pub email: String,
-    /// `admin` or `member`.
-    pub role: String,
-}
-
-impl From<&User> for RegisterUserOutput {
-    fn from(user: &User) -> Self {
-        Self {
-            id: user.id().value(),
-            name: user.name().as_str().to_owned(),
-            email: user.email().as_str().to_owned(),
-            role: user.role().as_str().to_owned(),
-        }
-    }
 }
 
 pub struct RegisterUser<R, H, I, P, U> {
@@ -63,11 +40,7 @@ where
     }
 
     #[tracing::instrument(name = "identity.register_user", skip_all, fields(actor = %actor.id), err(Display))]
-    pub async fn execute(
-        &self,
-        actor: &Actor,
-        command: RegisterUserCommand,
-    ) -> Result<RegisterUserOutput, ApplicationError> {
+    pub async fn execute(&self, actor: &Actor, command: RegisterUserCommand) -> Result<UserOutput, ApplicationError> {
         actor.require_admin()?;
 
         let name = UserName::parse(&command.name)?;
@@ -93,7 +66,7 @@ where
                 self.users.add(&user).await?;
                 self.events.publish(user.pull_events()).await?;
 
-                Ok(RegisterUserOutput::from(&user))
+                Ok(UserOutput::new(&user, 1))
             }))
             .await
     }
@@ -137,7 +110,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(output.email, "jane@example.com");
-        assert_eq!(output.role, "member");
+        assert_eq!((output.role.as_str(), output.version), ("member", 1));
         let stored = users.get(UserId::new(output.id)).unwrap();
         assert_eq!(stored.password().as_str(), "hashed:a-password");
         assert_eq!(

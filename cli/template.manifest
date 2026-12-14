@@ -1,13 +1,13 @@
-# What `lrc new` copies into a new project (ADR 0004), relative to the repository root.
+# What `cleanstack new` copies into a new project (ADR 0004), relative to the repository root.
 #
 # Only what is listed here goes in: a directory brings everything inside it, so list a directory
 # only when all of it belongs to the foundation, and list files one by one where examples live
 # beside it (tests/, database/migrations/, src/http/handlers/api/). New example files therefore
 # stay out without any change here.
 #
-# Inside the copied files, lines between `lrc:skip:start` and `lrc:skip:end` comments stay out too,
+# Inside the copied files, lines between `cleanstack:skip:start` and `cleanstack:skip:end` comments stay out too,
 # and the words under [forbid] must not survive in copied code: the build fails if they do.
-# `cli/templates/project/` adds the files written for new projects (README, glossary, context map).
+# `cli/templates/laravel-rust/project/` adds the files written for new projects (README, glossary, context map).
 
 [include]
 .agents
@@ -68,6 +68,7 @@ database/migrations/2026_12_09_152808_add_api_token_to_users_table.rs
 database/migrations/2026_12_10_090100_create_outbox_messages_table.rs
 database/migrations/2026_12_11_120000_add_delivery_state_to_outbox_messages_table.rs
 database/migrations/2026_12_11_120100_create_inbox_messages_table.rs
+database/migrations/2026_12_13_100000_add_version_to_users_table.rs
 
 src/app.rs
 src/lib.rs
@@ -79,7 +80,6 @@ src/config
 src/console
 src/routes/mod.rs
 src/routes/api.rs
-src/routes/api/identity.rs
 src/routes/channels.rs
 src/routes/web.rs
 src/http/mod.rs
@@ -87,6 +87,7 @@ src/http/actor.rs
 src/http/errors.rs
 src/http/guards.rs
 src/http/openapi.rs
+src/http/pagination.rs
 src/http/middleware
 src/http/handlers/mod.rs
 src/http/handlers/api_docs.rs

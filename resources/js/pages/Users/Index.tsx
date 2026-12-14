@@ -6,12 +6,18 @@ interface User {
     id: string;
     name: string;
     email: string;
+    role: 'admin' | 'member';
     created_at: string;
 }
 
 interface UserCreatedPayload {
     user_id: string;
     created_by: string;
+}
+
+interface UserUpdatedPayload {
+    user_id: string;
+    updated_by: string;
 }
 
 interface UserRemovedPayload {
@@ -53,6 +59,10 @@ export default function Index({ users, filters, auth }: Props) {
 
     useEcho<UserCreatedPayload>('users', 'UserCreated', (event) =>
         refreshUsers(`User #${event.user_id} registered by #${event.created_by}.`),
+    );
+
+    useEcho<UserUpdatedPayload>('users', 'UserUpdated', (event) =>
+        refreshUsers(`User #${event.user_id} updated by #${event.updated_by}.`),
     );
 
     useEcho<UserRemovedPayload>('users', 'UserRemoved', (event) =>
@@ -128,6 +138,7 @@ export default function Index({ users, filters, auth }: Props) {
                                 <tr>
                                     <th className="px-4 py-3 font-medium">Name</th>
                                     <th className="px-4 py-3 font-medium">Email</th>
+                                    <th className="px-4 py-3 font-medium">Role</th>
                                     <th className="px-4 py-3 font-medium">Registered</th>
                                     <th className="px-4 py-3" />
                                 </tr>
@@ -140,8 +151,17 @@ export default function Index({ users, filters, auth }: Props) {
                                     >
                                         <td className="px-4 py-3">{user.name}</td>
                                         <td className="px-4 py-3">{user.email}</td>
+                                        <td className="px-4 py-3 capitalize">{user.role}</td>
                                         <td className="px-4 py-3">{new Date(user.created_at).toLocaleDateString()}</td>
-                                        <td className="px-4 py-3 text-right">
+                                        <td className="flex justify-end gap-4 px-4 py-3">
+                                            {auth.user?.is_admin && (
+                                                <Link
+                                                    href={`/users/${user.id}/edit`}
+                                                    className="underline underline-offset-4"
+                                                >
+                                                    Edit
+                                                </Link>
+                                            )}
                                             {auth.user?.is_admin && user.id !== auth.user.id && (
                                                 <Link
                                                     href={`/users/${user.id}`}
@@ -160,7 +180,7 @@ export default function Index({ users, filters, auth }: Props) {
                                 {users.data.length === 0 && (
                                     <tr>
                                         <td
-                                            colSpan={4}
+                                            colSpan={5}
                                             className="px-4 py-6 text-center text-[#706f6c] dark:text-[#A1A09A]"
                                         >
                                             No users found.

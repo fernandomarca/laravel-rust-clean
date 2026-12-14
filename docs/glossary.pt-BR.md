@@ -27,6 +27,7 @@ termo mudar, mude aqui primeiro e depois no código. Os nomes no código ficam e
 | User (usuário) | Quem pode fazer login. Identificado por um UUIDv7 escolhido antes de gravar. | `domain::identity::User` |
 | Role (papel) | `admin` (gerencia usuários, vê todos os pedidos) ou `member`. | `Role` |
 | Registration (cadastro) | Um admin criando um usuário; envia e-mail de boas-vindas. | `RegisterUser`, `UserEvent::Registered` |
+| Update (atualização) | Um admin mudando nome, e-mail ou papel de um usuário; nenhum admin tira o próprio papel de admin. | `UpdateUser`, `identity.cannot_demote_self` |
 | Removal (remoção) | Um admin excluindo outro usuário; ninguém remove a si mesmo. | `RemoveUser`, `identity.cannot_remove_self` |
 
 ## Contexto sales

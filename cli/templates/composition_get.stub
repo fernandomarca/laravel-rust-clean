@@ -1,4 +1,0 @@
-
-pub fn get_{{aggregate}}() -> application::{{context}}::Get{{Aggregate}}<infrastructure::{{context}}::Laravel{{Aggregate}}Repository> {
-    application::{{context}}::Get{{Aggregate}}::new(infrastructure::{{context}}::Laravel{{Aggregate}}Repository)
-}

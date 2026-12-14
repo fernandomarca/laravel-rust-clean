@@ -9,6 +9,8 @@ use crate::{Actor, ApplicationError};
 
 pub struct RemoveUserCommand {
     pub user_id: Uuid,
+    /// The version the client last saw; `None` skips the check.
+    pub expected_version: Option<u64>,
 }
 
 /// The user just removed.
@@ -48,6 +50,12 @@ impl<R: UserRepository, P: EventPublisher<UserEvent>, U: UnitOfWork> RemoveUser<
                     .find(UserId::new(command.user_id))
                     .await?
                     .ok_or(ApplicationError::NotFound)?;
+                if command
+                    .expected_version
+                    .is_some_and(|expected| expected != user.version())
+                {
+                    return Err(ApplicationError::Conflict);
+                }
 
                 user.remove(UserId::new(actor.id))?;
 
@@ -82,7 +90,13 @@ mod tests {
         let alice = users.ids()[0];
 
         let output = remove(&users, &events)
-            .execute(&admin(), RemoveUserCommand { user_id: alice })
+            .execute(
+                &admin(),
+                RemoveUserCommand {
+                    user_id: alice,
+                    expected_version: None,
+                },
+            )
             .await
             .unwrap();
 
@@ -112,6 +126,7 @@ mod tests {
                 &member(),
                 RemoveUserCommand {
                     user_id: users.ids()[0],
+                    expected_version: None,
                 },
             )
             .await;
@@ -130,7 +145,13 @@ mod tests {
         };
 
         let result = remove(&users, &RecordedEvents::default())
-            .execute(&actor, RemoveUserCommand { user_id: alice })
+            .execute(
+                &actor,
+                RemoveUserCommand {
+                    user_id: alice,
+                    expected_version: None,
+                },
+            )
             .await;
 
         assert_eq!(result.unwrap_err().code(), "identity.cannot_remove_self");
@@ -144,6 +165,7 @@ mod tests {
                 &admin(),
                 RemoveUserCommand {
                     user_id: Uuid::from_u128(99),
+                    expected_version: None,
                 },
             )
             .await;

@@ -1,7 +1,6 @@
 pub mod identity;
-// lrc:skip:start
+// cleanstack:skip:start
 pub mod sales;
-// lrc:skip:end
-// lrc:contexts
+// cleanstack:skip:end
 pub mod tokens;
 pub mod version;

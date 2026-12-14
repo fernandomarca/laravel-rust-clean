@@ -5,8 +5,9 @@
 pub mod identity;
 pub mod inbox;
 pub mod outbox;
-// lrc:skip:start
+// cleanstack:skip:start
 pub mod sales;
-// lrc:skip:end
+// cleanstack:skip:end
 pub mod shared;
-// lrc:contexts
+
+mod registry;

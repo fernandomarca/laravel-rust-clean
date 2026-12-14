@@ -1,4 +1,4 @@
-//! `lrc new`: writes the project template assembled by `build.rs` into a new directory.
+//! `cleanstack new`: writes the project template assembled by `build.rs` into a new directory.
 
 use std::fs;
 use std::path::Path;
@@ -12,7 +12,9 @@ mod template {
 const REFERENCE: &str = "laravel-rust-clean";
 const REFERENCE_TITLE: &str = "Laravel Rust Clean";
 
-pub fn project(name: &str) -> Result<(), String> {
+pub fn project(name: Option<String>) -> Result<(), String> {
+    let name = crate::prompt::project_name(name, is_package_name)?;
+    let name = name.as_str();
     if !is_package_name(name) {
         return Err(format!(
             "the name `{name}` must start with a lowercase letter and hold only lowercase letters, digits, `-` and `_`"
@@ -44,14 +46,13 @@ pub fn project(name: &str) -> Result<(), String> {
         fs::write(&path, contents).map_err(|error| format!("{file}: {error}"))?;
     }
 
-    fs::write(
-        root.join("lrc.toml"),
-        format!(
-            "# Written by `lrc new`: the template this project started from (ADR 0004).\ntemplate = \"{}\"\n",
-            env!("CARGO_PKG_VERSION")
-        ),
-    )
-    .map_err(|error| format!("lrc.toml: {error}"))?;
+    // The registries list what this project holds, so they are written for it, not copied...
+    let mut plan = crate::plan::Plan::new(root.to_path_buf());
+    crate::sync::sync(&mut plan)?;
+    plan.apply()?;
+
+    fs::write(root.join("cleanstack.toml"), crate::layout::new_project())
+        .map_err(|error| format!("cleanstack.toml: {error}"))?;
 
     // Skipped code may drop a dependency of the project's own crates: refresh only their entries,
     // keeping every other version, so `--locked` builds (the Dockerfile) work from the start...
@@ -79,7 +80,7 @@ pub fn project(name: &str) -> Result<(), String> {
          git init\n  \
          docker compose up -d && laravel key:generate && npm install\n  \
          laravel migrate && laravel db:seed && laravel dev\n\n\
-         Grow it with `lrc g context <context>` and `lrc g aggregate <aggregate> -c <context>`."
+         Grow it with `cleanstack g context <context>` and `cleanstack g aggregate <aggregate> -c <context>`."
     );
 
     Ok(())

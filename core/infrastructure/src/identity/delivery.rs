@@ -1,4 +1,6 @@
-use super::{SendWelcomeEmail, UserCreated, UserModel, UserRegisteredV1, UserRemoved, UserRemovedV1};
+use super::{
+    SendWelcomeEmail, UserCreated, UserModel, UserRegisteredV1, UserRemoved, UserRemovedV1, UserUpdated, UserUpdatedV1,
+};
 use crate::outbox::OutboxMessageModel;
 
 /// Turns a stored identity event into the framework events, broadcasts and jobs it triggers.
@@ -22,6 +24,16 @@ pub(crate) async fn deliver(message: &OutboxMessageModel) -> laravel::Result<()>
                 .dispatch()
                 .await?;
             }
+        }
+        ("identity.user_updated", 1) => {
+            let event: UserUpdatedV1 = message.read()?;
+
+            UserUpdated {
+                user_id: event.user_id,
+                updated_by: event.by,
+            }
+            .dispatch()
+            .await?;
         }
         ("identity.user_removed", 1) => {
             let event: UserRemovedV1 = message.read()?;

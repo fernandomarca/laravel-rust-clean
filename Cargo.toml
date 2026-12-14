@@ -15,9 +15,9 @@ members = [
     "core/domain",
     "core/application",
     "core/infrastructure",
-    # lrc:skip:start
+    # cleanstack:skip:start
     "cli",
-    # lrc:skip:end
+    # cleanstack:skip:end
 ]
 
 # One version of each shared dependency for every crate in the workspace...

@@ -27,6 +27,7 @@ change it here first, then in the code.
 | User | Someone who can sign in. Identified by a UUIDv7 chosen before storage. | `domain::identity::User` |
 | Role | `admin` (manages users, sees every order) or `member`. | `Role` |
 | Registration | An admin creating a user; it sends a welcome email. | `RegisterUser`, `UserEvent::Registered` |
+| Update | An admin changing a user's name, email or role; no admin takes away their own admin role. | `UpdateUser`, `identity.cannot_demote_self` |
 | Removal | An admin deleting another user; nobody removes themselves. | `RemoveUser`, `identity.cannot_remove_self` |
 
 ## Sales context

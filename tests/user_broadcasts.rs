@@ -1,5 +1,5 @@
 use infrastructure::identity::UserModel;
-use infrastructure::identity::{UserCreated, UserRemoved};
+use infrastructure::identity::{UserCreated, UserRemoved, UserUpdated};
 use laravel::broadcast;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -56,6 +56,25 @@ async fn removing_a_user_broadcasts_on_the_users_channel(app: Application) {
 
     broadcasts.assert_broadcasted_where::<UserRemoved>(|event| {
         event.channels == ["private-users"] && event.payload["user_id"] == user.id.to_string()
+    });
+}
+
+#[laravel::test]
+async fn updating_a_user_broadcasts_on_the_users_channel(app: Application) {
+    let admin = admin().await;
+    let user = UserModel::factory().create().await.unwrap();
+    let broadcasts = broadcast::fake();
+
+    app.put(format!("/api/users/{}", user.id))
+        .acting_as(&admin)
+        .json(json!({ "name": "Renamed", "email": "renamed@example.com", "role": "member" }))
+        .await
+        .assert_ok();
+
+    broadcasts.assert_broadcasted_where::<UserUpdated>(|event| {
+        event.channels == ["private-users"]
+            && event.payload["user_id"] == user.id.to_string()
+            && event.payload["updated_by"] == admin.id.to_string()
     });
 }
 

@@ -3,9 +3,8 @@
 pub mod contract;
 mod fakes;
 
-pub use fakes::{
-    FakeHasher, FixedClock, InMemoryUsers, InlineTransaction, RecordedEvents, SequentialIds, admin, member,
-};
-// lrc:skip:start
+pub use crate::identity::user_fakes::{FakeHasher, InMemoryUsers};
+pub use fakes::{FixedClock, InlineTransaction, RecordedEvents, SequentialIds, admin, member};
+// cleanstack:skip:start
 pub use fakes::{InMemoryOrders, InMemoryPrices};
-// lrc:skip:end
+// cleanstack:skip:end

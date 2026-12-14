@@ -2,20 +2,18 @@
 //! Each check expects an empty store.
 
 use domain::identity::{Email, PasswordHash, Role, User, UserId, UserName};
-// lrc:skip:start
+// cleanstack:skip:start
 use domain::sales::{Currency, CustomerId, Money, Order, OrderId, Quantity, Sku};
 use jiff::Timestamp;
-// lrc:skip:end
+// cleanstack:skip:end
 use uuid::Uuid;
 
-// lrc:skip:start
 use crate::ApplicationError;
-// lrc:skip:end
 use crate::identity::ListUsersQuery;
 use crate::identity::ports::{UserQueries, UserRepository};
-// lrc:skip:start
+// cleanstack:skip:start
 use crate::sales::ports::{OrderQueries, OrderRepository};
-// lrc:skip:end
+// cleanstack:skip:end
 
 fn new_user(id: u128, name: &str, email: &str) -> User {
     User::register(
@@ -53,10 +51,49 @@ pub async fn user_repository_contract(users: &impl UserRepository) {
     );
     assert_eq!(found.role(), Role::Admin, "the role is stored");
 
-    users.remove(&found).await.unwrap();
+    assert_eq!(found.version(), 1, "a new user is stored at version 1");
+
+    let mut changed = users.find(user.id()).await.unwrap().unwrap();
+    changed
+        .update(
+            UserName::parse("Changed Name").unwrap(),
+            Email::parse("changed@example.com").unwrap(),
+            Role::Member,
+            UserId::new(Uuid::from_u128(0xFF)),
+        )
+        .unwrap();
+    assert_eq!(users.save(&changed).await.unwrap(), 2, "saving bumps the version");
+    let reloaded = users.find(user.id()).await.unwrap().unwrap();
+    assert_eq!(
+        (
+            reloaded.name().as_str(),
+            reloaded.email().as_str(),
+            reloaded.role(),
+            reloaded.version()
+        ),
+        ("Changed Name", "changed@example.com", Role::Member, 2),
+        "the change is stored"
+    );
+    assert!(
+        matches!(users.save(&found).await, Err(ApplicationError::Conflict)),
+        "a save based on version 1 loses to version 2"
+    );
+    assert_eq!(
+        users.find(user.id()).await.unwrap().unwrap().name().as_str(),
+        "Changed Name"
+    );
+
+    users.remove(&reloaded).await.unwrap();
     assert!(users.find(user.id()).await.unwrap().is_none(), "a removed user is gone");
     assert!(
-        !users.email_exists(&email).await.unwrap(),
+        matches!(users.save(&reloaded).await, Err(ApplicationError::NotFound)),
+        "saving a removed user finds nothing"
+    );
+    assert!(
+        !users
+            .email_exists(&Email::parse("changed@example.com").unwrap())
+            .await
+            .unwrap(),
         "a removed email is free again"
     );
 }
@@ -90,7 +127,7 @@ pub async fn user_queries_contract(users: &impl UserRepository, queries: &impl U
     assert_eq!(second.items[0].name, "John Smith", "results are ordered by name");
 }
 
-// lrc:skip:start
+// cleanstack:skip:start
 fn draft(id: u128, customer: u128) -> Order {
     let mut order = Order::draft(
         OrderId::new(Uuid::from_u128(id)),
@@ -199,15 +236,15 @@ pub async fn order_queries_contract(orders: &impl OrderRepository, queries: &imp
         "without a customer every order is listed and paged"
     );
 }
-// lrc:skip:end
+// cleanstack:skip:end
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::testing::InMemoryUsers;
-    // lrc:skip:start
+    // cleanstack:skip:start
     use crate::testing::InMemoryOrders;
-    // lrc:skip:end
+    // cleanstack:skip:end
 
     #[tokio::test]
     async fn the_in_memory_users_honour_the_contracts() {
@@ -217,7 +254,7 @@ mod tests {
         user_queries_contract(&users, &users).await;
     }
 
-    // lrc:skip:start
+    // cleanstack:skip:start
     #[tokio::test]
     async fn the_in_memory_orders_honour_the_contracts() {
         order_repository_contract(&InMemoryOrders::default()).await;
@@ -225,5 +262,5 @@ mod tests {
         let orders = InMemoryOrders::default();
         order_queries_contract(&orders, &orders).await;
     }
-    // lrc:skip:end
+    // cleanstack:skip:end
 }

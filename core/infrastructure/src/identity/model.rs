@@ -19,6 +19,9 @@ pub struct UserModel {
     pub remember_token: Option<RememberToken>,
     #[serde(skip)]
     pub api_token: Option<String>,
+    /// Counts the stored changes; `LaravelUserRepository::save` refuses stale writes with it.
+    #[default]
+    pub version: i64,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
